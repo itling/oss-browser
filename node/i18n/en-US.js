@@ -1,4 +1,12 @@
 module.exports = {
+  "s3.downloadQueue": "Downloads",
+  "s3.downloadPaused": "Download paused. Completed parts have been saved.",
+  "s3.cancelDownload": "Cancel download",
+  "s3.confirmCancelDownload": "Remove this download and its temporary data? Existing destination files will be kept.",
+  "s3.remoteChanged": "The remote object changed. Cancel this task and download again.",
+  "s3.destinationChanged": "The destination changed. Cancel the task and choose another file.",
+  "s3.downloadExists": "This destination is in use. Choose another filename.",
+  "s3.invalidRange": "The server did not return a valid range or ETag. Download stopped.",
   "s3.queue": "Uploads",
   "s3.parts": "Parts",
   "s3.pause": "Pause",

@@ -24,14 +24,15 @@ angular.module('web').controller('s3FilesCtrl', [
       const parent = $scope.prefix.slice(0, -1);
       load($scope.prefix ? $scope.bucket : '', parent.slice(0, parent.lastIndexOf('/') + 1));
     };
-    const queue = client.uploads(Global.config_path);
-    $scope.jobs = queue.jobs;
-    $scope.queue = queue;
+    const uploads = client.uploads(Global.config_path);
+    const downloads = client.downloads(Global.config_path);
+    $scope.queues = [downloads, uploads];
     $scope.partCount = job => Math.ceil(job.size / job.partSize);
     $scope.finishedParts = job => Object.keys(job.parts).length;
-    $scope.resume = job => execute(job.key, () => runJobs([job]), true);
-    $scope.resumeAll = () => execute('', () => runJobs(queue.jobs.slice()), true);
-    $scope.discard = job => confirm('s3.discard', 's3://' + job.bucket + '/' + job.key, () => queue.discard(job));
+    $scope.resume = (queue, job) => execute(job.key, () => runJobs(queue, [job]), !queue.isDownload);
+    $scope.resumeAll = queue => execute('', () => runJobs(queue, queue.jobs.slice()), !queue.isDownload);
+    $scope.discard = (queue, job) => confirm(queue.isDownload ? 's3.cancelDownload' : 's3.discard',
+        queue.isDownload ? job.file : 's3://' + job.bucket + '/' + job.key, () => queue.discard(job));
     $scope.upload = upload;
     $scope.download = download;
     $scope.remove = item => confirm('delete', item.name, () => client.remove($scope.bucket, item.key));
@@ -43,10 +44,15 @@ angular.module('web').controller('s3FilesCtrl', [
     function error(err) {
       if (!$scope.$$destroyed) {
         if (err.code === 'Paused') {
-          Toast.info(T('s3.paused'));
+          Toast.info(T(downloads.jobs.includes($scope.activeJob) ? 's3.downloadPaused' : 's3.paused'));
           return;
         }
         const messages = {
+          DownloadExists: 's3.downloadExists',
+          RemoteChanged: 's3.remoteChanged',
+          DestinationChanged: 's3.destinationChanged',
+          InvalidRange: 's3.invalidRange',
+          MissingETag: 's3.invalidRange',
           UploadExists: 's3.exists',
           SourceChanged: 's3.changed',
           NoSuchUpload: 's3.expired'
@@ -75,10 +81,15 @@ angular.module('web').controller('s3FilesCtrl', [
         templateUrl: 'main/s3/confirm.html',
         controller: ['$scope', function(scope) {
           scope.action = action;
-          scope.message = { upload: 's3.overwrite', delete: 's3.confirmDelete', 's3.discard': 's3.confirmDiscard' }[action];
+          scope.message = {
+            upload: 's3.overwrite',
+            delete: 's3.confirmDelete',
+            's3.discard': 's3.confirmDiscard',
+            's3.cancelDownload': 's3.confirmCancelDownload'
+          }[action];
           scope.file = file;
         }]
-      }).result.then(() => execute(file, fn, true));
+      }).result.then(() => execute(file, fn, action !== 's3.cancelDownload'));
     }
 
     let lastUpdate = 0;
@@ -106,7 +117,7 @@ angular.module('web').controller('s3FilesCtrl', [
       });
     }
 
-    function runJobs(jobs) {
+    function runJobs(queue, jobs) {
       return jobs.reduce((promise, job) => promise.then(function() {
         $scope.activeJob = job;
         $scope.progressFile = job.key;
@@ -121,7 +132,7 @@ angular.module('web').controller('s3FilesCtrl', [
         if (!files || !files.length || $scope.$$destroyed) { return; }
         $scope.$evalAsync(function() {
           confirm('upload', files.map(f => path.basename(f)).join(', '), function() {
-            return runJobs(queue.add($scope.bucket, $scope.prefix, files));
+            return runJobs(uploads, uploads.add($scope.bucket, $scope.prefix, files));
           });
         });
       });
@@ -131,7 +142,12 @@ angular.module('web').controller('s3FilesCtrl', [
       dialog.showSaveDialog({ defaultPath: path.basename(item.name) }, file => {
         if (!file || $scope.$$destroyed) { return; }
         $scope.$evalAsync(function() {
-          execute(item.name, () => client.download($scope.bucket, item.key, file, progress));
+          execute(item.name, () => downloads.download($scope.bucket, item.key, file, progress, job => {
+            $scope.$evalAsync(function() {
+              $scope.activeJob = job;
+              $scope.percent = Math.floor(job.done * 100 / job.size);
+            });
+          }));
         });
       });
     }

@@ -1,4 +1,12 @@
 module.exports = {
+  "s3.downloadQueue": "下载任务",
+  "s3.downloadPaused": "下载已暂停，已完成的分片已保留。",
+  "s3.cancelDownload": "取消下载",
+  "s3.confirmCancelDownload": "取消后将删除未完成的下载和临时分片，不影响已有的目标文件。",
+  "s3.remoteChanged": "远端对象已变化，已停止续传。请取消原任务后重新下载。",
+  "s3.destinationChanged": "目标文件已变化，已停止覆盖。请取消原任务并另选保存位置。",
+  "s3.downloadExists": "该路径已有下载任务，请改用其他文件名。",
+  "s3.invalidRange": "服务端没有返回有效的分片范围或 ETag，下载已停止。",
   "s3.queue": "上传任务",
   "s3.parts": "已传分片",
   "s3.pause": "暂停",

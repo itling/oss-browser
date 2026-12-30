@@ -1,4 +1,12 @@
 module.exports = {
+  "s3.downloadQueue": "ダウンロード",
+  "s3.downloadPaused": "ダウンロードを一時停止し、完了したパートを保存しました。",
+  "s3.cancelDownload": "ダウンロード中止",
+  "s3.confirmCancelDownload": "未完了のダウンロードと一時データを削除します。既存のファイルは保持されます。",
+  "s3.remoteChanged": "リモートオブジェクトが変更されました。中止して再ダウンロードしてください。",
+  "s3.destinationChanged": "保存先が変更されました。中止して別のファイルを選択してください。",
+  "s3.downloadExists": "保存先は使用中です。別の名前を選択してください。",
+  "s3.invalidRange": "有効な範囲または ETag が返されなかったため、ダウンロードを停止しました。",
   "s3.queue": "アップロード",
   "s3.parts": "完了パート",
   "s3.pause": "一時停止",

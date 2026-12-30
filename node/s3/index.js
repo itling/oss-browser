@@ -11,6 +11,7 @@ const aws4 = require('aws4');
 const xml = require('xml2js');
 const crypto = require('crypto');
 const Uploads = require('./uploads');
+const Downloads = require('./downloads');
 
 const regionPattern = /^[a-z0-9][a-z0-9-]{0,62}$/;
 const bucketPattern = /^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/;
@@ -81,6 +82,11 @@ class S3 {
   async request(method, bucket, key, query, transfer, retry) {
     const headers = {};
     const upload = transfer && transfer.upload;
+    const range = transfer && transfer.getRange;
+    if (range) {
+      headers.Range = 'bytes=' + range.start + '-' + range.end;
+      headers['If-Match'] = range.etag;
+    }
     const control = transfer && transfer.control;
     const payload = (transfer && transfer.xml) || '';
     if (control && control.paused) throw fail('Paused');
@@ -101,6 +107,12 @@ class S3 {
       req.setTimeout(method === 'POST' && payload ? 600000 : transfer ? 120000 : 20000,
         () => req.destroy(fail('Timeout')));
       req.on('error', reject);
+      if (range) {
+        control.abort = () => {
+          req.abort();
+          reject(fail('Paused'));
+        };
+      }
       if (upload) {
         let loaded = 0;
         const stream = fs.createReadStream(upload, transfer.range);
@@ -132,6 +144,16 @@ class S3 {
       return this.request(method, bucket, key, query, transfer, true);
     }
     const ok = status >= 200 && status < 300;
+    if (method === 'HEAD') {
+      response.resume();
+      if (!ok) throw fail('HTTP ' + status);
+      return response.headers;
+    }
+    if (range && status === 412) {
+      response.resume();
+      throw fail('RemoteChanged');
+    }
+    if (ok && range) return Downloads.readRange(response, range, control);
     if (ok && transfer && transfer.download) return saveResponse(response, transfer);
 
     const body = await new Promise((resolve, reject) => {
@@ -203,8 +225,13 @@ class S3 {
     return queue.run(job || queue.enqueue(bucket, key, file), progress);
   }
 
+  downloads(directory) {
+    return new Downloads(this, directory, this.profile);
+  }
+
   download(bucket, key, file, progress) {
-    return this.request('GET', bucket, key, {}, { download: file, progress });
+    const directory = require('path').join(require('os').homedir(), '.oss-browser-s3');
+    return this.downloads(directory).download(bucket, key, file, progress);
   }
 
   remove(bucket, key) {

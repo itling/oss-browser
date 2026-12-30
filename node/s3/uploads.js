@@ -2,7 +2,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const crypto = require('crypto');
+const TransferQueue = require('./queue');
 const { Builder } = require('xml2js');
 
 const MiB = 1024 * 1024;
@@ -38,25 +38,9 @@ function completedBytes(job) {
 
 // Persist only the transfer descriptor and confirmed parts. The client and
 // credentials are always supplied by the currently authenticated profile.
-class Uploads {
+class Uploads extends TransferQueue {
   constructor(client, directory, profile) {
-    this.client = client;
-    this.active = null;
-    const id = crypto.createHash('sha256').update(profile).digest('hex');
-    this.filename = path.join(directory, 's3-uploads-' + id + '.json');
-    this.jobs = [];
-    if (fs.existsSync(this.filename)) {
-      this.jobs = JSON.parse(fs.readFileSync(this.filename, 'utf8'));
-      if (!Array.isArray(this.jobs)) throw fail('InvalidCheckpoint');
-    }
-  }
-
-  save() {
-    const dir = path.dirname(this.filename);
-    if (!fs.existsSync(dir)) fs.mkdirSync(dir, 0o700);
-    const tmp = this.filename + '.tmp';
-    fs.writeFileSync(tmp, JSON.stringify(this.jobs), { mode: 0o600 });
-    fs.renameSync(tmp, this.filename);
+    super(client, directory, profile, 'uploads');
   }
 
   add(bucket, prefix, files) {
@@ -78,13 +62,6 @@ class Uploads {
     this.jobs.push(job);
     if (!batch) this.save();
     return job;
-  }
-
-  forget(job) {
-    const idx = this.jobs.indexOf(job);
-    if (idx === -1) throw fail('UnknownUpload');
-    this.jobs.splice(idx, 1);
-    this.save();
   }
 
   async discard(job) {
