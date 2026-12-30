@@ -30,14 +30,30 @@ angular.module('web').factory('AuthInfo', [
       },
 
       listHistories: function() {
-        return get(AUTH_HIS);
+        const history = get(AUTH_HIS, []);
+        return Array.isArray(history) ? history : [];
       },
+      setAlias: setAlias,
       cleanHistories: function() {
         remove(AUTH_HIS);
       },
       removeFromHistories: removeFromHistories,
       addToHistories: addToHistories
     };
+
+    // Keep the existing description field compatible with saved AKs. Editing an
+    // alias must never copy a session-only secret into the login history.
+    function setAlias(id, desc) {
+      [AUTH_INFO, AUTH_KEEP, AUTH_HIS].forEach(function(key) {
+        var value = get(key);
+        var entry = Array.isArray(value) ? value.find(item => item.id === id) : value;
+
+        if (entry && entry.id === id) {
+          entry.desc = desc.trim().slice(0, 30);
+          save(key, value);
+        }
+      });
+    }
 
     function addToHistories(obj) {
       var arr = get(AUTH_HIS, []);
@@ -86,7 +102,7 @@ angular.module('web').factory('AuthInfo', [
 
           return JSON.parse(str);
         } catch (e) {
-          console.log(e, str);
+          console.warn('Unable to read stored login information.');
         }
       }
 
@@ -95,15 +111,8 @@ angular.module('web').factory('AuthInfo', [
     function save(key, obj, defv) {
       delete obj.httpOptions;
 
-      var str = JSON.stringify(obj || defv || {});
-
-      try {
-        str = Cipher.cipher(str);
-      } catch (e) {
-        console.log(e);
-      }
-
-      localStorage.setItem(key, str);
+      // If encryption fails, leave the existing record untouched.
+      localStorage.setItem(key, Cipher.cipher(JSON.stringify(obj || defv || {})));
     }
   }
 ]);

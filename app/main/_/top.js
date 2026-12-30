@@ -1,3 +1,4 @@
+/* global openDevTools, showdown */
 angular.module('web').controller('topCtrl', [
   '$scope',
   '$rootScope',
@@ -7,11 +8,10 @@ angular.module('web').controller('topCtrl', [
   '$timeout',
   'Dialog',
   'Auth',
-  'Const',
   'AuthInfo',
   'settingsSvs',
   'autoUpgradeSvs',
-  'safeApply',
+  'Toast',
   function(
       $scope,
       $rootScope,
@@ -21,11 +21,10 @@ angular.module('web').controller('topCtrl', [
       $timeout,
       Dialog,
       Auth,
-      Const,
       AuthInfo,
       settingsSvs,
       autoUpgradeSvs,
-      safeApply
+      Toast
   ) {
     var fs = require('fs');
     var path = require('path');
@@ -33,6 +32,10 @@ angular.module('web').controller('topCtrl', [
 
     angular.extend($scope, {
       logout: logout,
+      switchKey: switchKey,
+      addKey: addKey,
+      editAlias: editAlias,
+      rememberCurrent: rememberCurrent,
       showFavList: showFavList,
       showAbout: showAbout,
       showReleaseNote: showReleaseNote,
@@ -59,11 +62,83 @@ angular.module('web').controller('topCtrl', [
     $rootScope.app = {};
     angular.extend($rootScope.app, Global.app);
 
-    // $scope.aid = AuthInfo.get().id;
-    $scope.authInfo = AuthInfo.get();
-    $scope.authInfo.expirationStr = moment(
-        new Date($scope.authInfo.expiration)
-    ).format('YYYY-MM-DD HH:mm:ss');
+    refreshKeys();
+
+    function refreshKeys() {
+      const current = AuthInfo.get();
+      const history = current.id ? AuthInfo.listHistories() : [];
+
+      function summary(key) {
+        const id = key.id || '';
+        const masked = '••••' + (id.length > 4 ? id.slice(-4) : '');
+
+        return { id, desc: key.desc || '', masked, label: key.desc || masked };
+      }
+
+      $scope.authInfo = summary(current);
+      if (current.expiration) {
+        $scope.authInfo.expiration = current.expiration;
+        $scope.authInfo.expirationStr = moment(new Date(current.expiration)).format('YYYY-MM-DD HH:mm:ss');
+      }
+      $scope.keys = [$scope.authInfo].concat(history.filter(key => key.id !== current.id).map(summary));
+      $scope.canRemember = current.id && !current.expiration && !history.some(key => key.id === current.id);
+    }
+
+    function rememberCurrent() {
+      try {
+        AuthInfo.addToHistories(AuthInfo.get());
+      } catch (err) {
+        Toast.error(T('auth.saveFailed'));
+        return;
+      }
+      refreshKeys();
+      Toast.success(T('setup.success'));
+    }
+
+    function switchKey(key) {
+      if ($scope.switching || key.id === $scope.authInfo.id) { return; }
+
+      const target = AuthInfo.listHistories().find(item => item.id === key.id);
+
+      if (!target) { refreshKeys(); return; }
+      $scope.switching = true;
+      Auth.switchAccessKey(target).then(function() {
+        Toast.success(T('auth.switched'), 1200);
+      }, function(err) {
+        Toast.error(Auth.switchError(err));
+      }).finally(function() {
+        $scope.switching = false;
+      });
+    }
+
+    function addKey() {
+      $modal.open({
+        templateUrl: 'main/auth/login.html',
+        controller: 'loginCtrl',
+        backdrop: 'static',
+        resolve: { addingKey: () => true }
+      });
+    }
+
+    function editAlias(key) {
+      $modal.open({
+        templateUrl: 'main/modals/ak-alias.html',
+        controller: ['$scope', function(scope) {
+          scope.alias = key.desc;
+          scope.masked = key.masked;
+        }]
+      }).result.then(function(alias) {
+        try {
+          AuthInfo.setAlias(key.id, alias || '');
+        } catch (err) {
+          Toast.error(T('auth.saveFailed'));
+        }
+        refreshKeys();
+        if ($rootScope.currentAuthInfo && $rootScope.currentAuthInfo.id === key.id) {
+          $rootScope.currentAuthInfo.desc = $scope.authInfo.desc;
+        }
+      });
+    }
 
     $scope.$watch('upgradeInfo.isLastVersion', function(v) {
       if (v === false) {
@@ -93,6 +168,7 @@ angular.module('web').controller('topCtrl', [
     };
 
     function logout() {
+      if ($scope.switching) { return; }
       var title = T('logout');
       var message = T('logout.message');
 

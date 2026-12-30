@@ -41,6 +41,16 @@ Windows 7 above, Linux and Mac. We do not recommend using WindowsXP and WindowSe
 - preview an object
 - modify the ACL or set an HTTP header of an item.
 
+## Switching AccessKeys in this fork
+
+Build this branch to use the account menu in the upper right. The upstream 1.19.0 downloads above predate this feature.
+
+Select **Remember current AccessKey** if you want to return to an unsaved key later. Select **Add AccessKey** to enter another key, give it an alias, and choose **Save and switch**. Only save keys on a trusted computer.
+
+Select a saved key to switch without signing out. The check mark shows the active key. Use the pencil to rename a key. Existing descriptions appear as aliases. Pause active transfers or wait for them to finish before switching.
+
+Run `npm run test:ak` for offline tests using simulated credentials and transfer jobs.
+
 ## Debugging
 
 If you encounter any problems during using ossbrowser, you can switch to the debugging mode and observe the console panel. To switch to the debugging mode, click the icon in the upper left corner (see Figure 1 below) ten times. Note that in post-1.8.0 versions you can also open debug mode in settings page ((see Figure 2 below).

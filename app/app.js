@@ -24,7 +24,8 @@ angular
             .state('login', {
               url: '/login',
               templateUrl: 'main/auth/login.html',
-              controller: 'loginCtrl'
+              controller: 'loginCtrl',
+              resolve: { addingKey: () => false }
             });
 
         $urlRouterProvider.otherwise('/');

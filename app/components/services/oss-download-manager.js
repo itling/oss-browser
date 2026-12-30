@@ -26,24 +26,49 @@ angular.module('web').factory('ossDownloadManager', [
     var path = require('path');
     var os = require('os');
 
-    var stopCreatingFlag = false;
+    var creating = { count: 0 };
+    var username;
 
     var concurrency = 0;
     var $scope;
 
     return {
       init: init,
+      isBusy: isBusy,
       createDownloadJobs: createDownloadJobs,
       checkStart: checkStart,
       saveProg: saveProg,
 
-      stopCreatingJobs: function() {
-        stopCreatingFlag = true;
-      }
+      stopCreatingJobs: stopCreatingJobs
     };
 
+    function isActive(job) {
+      return ['waiting', 'running', 'verifying', 'retrying'].includes(job.status);
+    }
+
+    function isBusy() {
+      if (!$scope) { return false; }
+      return creating.count > 0 || $scope.lists.downloadJobList.some(isActive);
+    }
+
+    function stopCreatingJobs() {
+      // Invalidate outstanding directory scans, even if a new batch starts immediately.
+      creating = { count: 0 };
+    }
+
     function init(scope) {
+      DelayDone.flush('save_download_prog');
+      stopCreatingJobs();
       $scope = scope;
+      // The active AK may already have changed when this scope is destroyed.
+      var authInfo = AuthInfo.get();
+      username = authInfo.id || '';
+      scope.$on('$destroy', function() {
+        if (scope !== $scope) { return; }
+        stopCreatingJobs();
+        DelayDone.flush('save_download_prog');
+        $scope = null;
+      });
       concurrency = 0;
       $scope.lists.downloadJobList = [];
       $scope.retryTimes = 0;
@@ -51,22 +76,23 @@ angular.module('web').factory('ossDownloadManager', [
 
       // console.log('----load saving download jobs:' + arr.length);
 
-      var authInfo = AuthInfo.get();
-
       angular.forEach(arr, function(n) {
         var job = createJob(authInfo, n);
 
-        if (
-          job.status == 'waiting' ||
-          job.status == 'running' ||
-          job.status == 'verifying'
-        ) { job.stop(); }
+        if (isActive(job)) { job.stop(); }
 
         addEvents(job);
       });
     }
 
     function addEvents(job) {
+      var owner = $scope;
+      function on(event, fn) {
+        job.on(event, function() {
+          if (owner === $scope) { fn.apply(null, arguments); }
+        });
+      }
+
       $scope.lists.downloadJobList.push(job);
       $scope.calcTotalProg();
       safeApply($scope);
@@ -75,13 +101,13 @@ angular.module('web').factory('ossDownloadManager', [
       // save
       saveProg();
 
-      job.on('partcomplete', function(prog) {
+      on('partcomplete', function(prog) {
         safeApply($scope);
         // save
         saveProg($scope);
       });
 
-      job.on('statuschange', function(status, retryTimes) {
+      on('statuschange', function(status, retryTimes) {
         if (status == 'stopped') {
           concurrency--;
           checkStart();
@@ -95,17 +121,17 @@ angular.module('web').factory('ossDownloadManager', [
         // save
         saveProg();
       });
-      job.on('speedChange', function() {
+      on('speedChange', function() {
         safeApply($scope);
       });
 
-      job.on('complete', function() {
+      on('complete', function() {
         concurrency--;
         checkStart();
         // $scope.$emit('needrefreshfilelists');
       });
 
-      job.on('error', function(err) {
+      on('error', function(err) {
         console.error(err);
         concurrency--;
         checkStart();
@@ -114,6 +140,7 @@ angular.module('web').factory('ossDownloadManager', [
 
     // 流控, 同时只能有 n 个上传任务.
     function checkStart() {
+      if (!$scope) { return; }
       var maxConcurrency = settingsSvs.maxDownloadJobCount.get();
 
       // console.log(concurrency , maxConcurrency);
@@ -142,7 +169,7 @@ angular.module('web').factory('ossDownloadManager', [
      * @param jobsAddedFn {Function} 加入列表完成回调方法， jobs列表已经稳定
      */
     function createDownloadJobs(fromOssInfos, toLocalPath, jobsAddedFn) {
-      stopCreatingFlag = false;
+      var batch = creating;
       // console.log('--------downloadFilesHandler', fromOssInfos, toLocalPath);
       var authInfo = AuthInfo.get();
       var dirPath = path.dirname(fromOssInfos[0].path);
@@ -168,6 +195,7 @@ angular.module('web').factory('ossDownloadManager', [
           return;
         }
 
+        batch.count++;
         _kdig();
 
         async function _kdig() {
@@ -182,16 +210,16 @@ angular.module('web').factory('ossDownloadManager', [
                   callFn2(t);
                 }
               }
-          );
+          )['catch'](function(err) {
+            if (batch === creating) { console.error(err); }
+          });
+          if (batch !== creating) { return; }
           c++;
 
           if (c == len) {
+            batch.count--;
             callFn(t);
           } else {
-            if (stopCreatingFlag) {
-              return;
-            }
-
             $timeout(_kdig, 10);
           }
         }
@@ -207,7 +235,7 @@ angular.module('web').factory('ossDownloadManager', [
       }
 
       async function dig(ossInfo, t, callFn, callFn2) {
-        if (stopCreatingFlag) {
+        if (batch !== creating) {
           return;
         }
 
@@ -219,8 +247,11 @@ angular.module('web').factory('ossDownloadManager', [
 
         if (ossInfo.isFolder) {
           // 目录
+          batch.count++;
           fs.mkdir(filePath, function(err) {
+            if (batch !== creating) { return; }
             if (err && err.code != 'EEXIST') {
+              batch.count--;
               Toast.error('创建目录[' + filePath + ']失败:' + err.message);
 
               return;
@@ -228,9 +259,11 @@ angular.module('web').factory('ossDownloadManager', [
 
             // 遍历 oss 目录
             function progDig(marker) {
+              if (batch !== creating) { return; }
               ossSvs2
                   .listFiles(ossInfo.region, ossInfo.bucket, ossInfo.path, marker)
                   .then(function(result) {
+                    if (batch !== creating) { return; }
                     var arr2 = result.data;
 
                     arr2.forEach(function(n) {
@@ -246,10 +279,16 @@ angular.module('web').factory('ossDownloadManager', [
                             $timeout(function() {
                               progDig(result.marker);
                             }, 10);
-                          } else if (callFn) { callFn(); }
+                          } else {
+                            batch.count--;
+                            if (callFn) { callFn(); }
+                          }
                         },
                         callFn2
                     );
+                  }, function(err) {
+                    batch.count--;
+                    if (batch === creating) { console.error(err); }
                   });
             }
 
@@ -279,6 +318,7 @@ angular.module('web').factory('ossDownloadManager', [
                   ossInfo.path
               )
             ).targetName;
+            if (batch !== creating) { return; }
           }
 
           var job = createJob(authInfo, {
@@ -352,6 +392,7 @@ angular.module('web').factory('ossDownloadManager', [
     }
 
     function saveProg() {
+      if (!$scope) { return; }
       // console.log('request save:', t);
       DelayDone.delayRun(
           'save_download_prog',
@@ -402,8 +443,6 @@ angular.module('web').factory('ossDownloadManager', [
       if (!fs.existsSync(folder)) {
         fs.mkdirSync(folder);
       }
-
-      var username = AuthInfo.get().id || '';
 
       return path.join(folder, 'downprog_' + username + '.json');
     }

@@ -12,11 +12,13 @@ angular.module('web').directive('myTimer', [
     };
 
     function linkFn(scope, ele, attr) {
+      var timer;
+      scope.$on('$destroy', function() { $timeout.cancel(timer); });
       _dig();
 
       function _dig() {
         go();
-        $timeout(_dig, 1000);
+        timer = $timeout(_dig, 1000);
       }
 
       function go() {

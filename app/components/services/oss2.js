@@ -91,8 +91,8 @@ angular.module('web').factory('ossSvs2', [
       signatureUrl2: signatureUrl2
     };
 
-    function getClient2(opt) {
-      var options = prepaireOptions(opt);
+    function getClient2(opt, forLogin) {
+      var options = prepaireOptions(opt, forLogin);
       const OSS = require('ali-oss/dist/aliyun-oss-sdk');
       var client = new OSS({
         accessKeyId: options.accessKeyId,
@@ -100,6 +100,7 @@ angular.module('web').factory('ossSvs2', [
         endpoint: options.endpoint,
         bucket: opt.bucket,
         stsToken: options.securityToken,
+        timeout: options.httpOptions.timeout,
         cname: options.cname,
         isRequestPay: options.isRequestPayer,
         sldEnable: options.sldEnable
@@ -1503,6 +1504,7 @@ angular.module('web').factory('ossSvs2', [
 
     function listFiles(region, bucket, key, marker) {
       return new Promise(function(resolve, reject) {
+        const owner = $rootScope.currentAuthInfo;
         let ready = [];
         let ready_dirs = [];
         let ready_objects = [];
@@ -1531,7 +1533,7 @@ angular.module('web').factory('ossSvs2', [
 
           if (arr && arr.length) {
             $timeout(() => {
-              loadStorageStatus(region, bucket, arr);
+              if (owner === $rootScope.currentAuthInfo) { loadStorageStatus(region, bucket, arr); }
             }, NEXT_TICK);
           }
 
@@ -1542,13 +1544,14 @@ angular.module('web').factory('ossSvs2', [
 
     function loadStorageStatus(region, bucket, arr) {
       return new Promise(function(resolve, reject) {
+        const owner = $rootScope.currentAuthInfo;
         var len = arr.length;
         var c = 0;
 
         _dig();
 
         function _dig() {
-          if (c >= len) {
+          if (c >= len || owner !== $rootScope.currentAuthInfo) {
             resolve();
 
             return;
@@ -1760,6 +1763,7 @@ angular.module('web').factory('ossSvs2', [
 
     function listAllBuckets() {
       return new Promise(function(resolve, reject) {
+        const owner = $rootScope.currentAuthInfo;
         var client = getClient();
 
         var t = [];
@@ -1771,6 +1775,9 @@ angular.module('web').factory('ossSvs2', [
         function _dig() {
           // opt.MaxKeys=50
           client.listBuckets(opt, function(err, result) {
+            // Ignore late responses, including errors that would redirect a
+            // newly authenticated session back to the login screen.
+            if (owner !== $rootScope.currentAuthInfo) { return resolve([]); }
             // console.log(opt, err, result)
             if (err) {
               handleError(err);
@@ -1855,9 +1862,10 @@ angular.module('web').factory('ossSvs2', [
     /**
      * @param opt   {object|string}
      *    object = {id, secret, region, bucket}
+     * @param forLogin {boolean} 验证待登录的凭据时，不使用当前账号配置或缓存
      */
-    function getClient(opt) {
-      var options = prepaireOptions(opt);
+    function getClient(opt, forLogin) {
+      var options = prepaireOptions(opt, forLogin);
 
       ALY.util.xUserAgent = () => USER_AGENT;
       var client = new ALY.OSS(options);
@@ -1865,24 +1873,21 @@ angular.module('web').factory('ossSvs2', [
       return client;
     }
 
-    function prepaireOptions(opt) {
-      var authInfo = AuthInfo.get();
-      const privateLink = localStorage.getItem(Const.PRIVATE_LINK);
-      const isPrivateLink = privateLink !== null;
-      var bucket;
+    function prepaireOptions(opt, forLogin) {
+      const authInfo = forLogin ? { requestpaystatus: 'NO' } : AuthInfo.get();
+      if (opt && typeof opt === 'object') { angular.extend(authInfo, opt); }
 
-      if (opt) {
-        if (typeof opt === 'object') {
-          angular.extend(authInfo, opt);
-          bucket = opt.bucket;
-        }
-      }
+      const privateLink = forLogin
+        ? authInfo.eptplType === 'privateLink' && authInfo.privateLink
+        : localStorage.getItem(Const.PRIVATE_LINK);
+      const isPrivateLink = !!privateLink;
 
       var endpointname = authInfo.cname ? authInfo.eptplcname : authInfo.eptpl;
       var endpoint = isPrivateLink ? privateLink : getOssEndpoint(
           authInfo.region || 'oss-cn-beijing',
-          bucket,
-          endpointname
+          opt && opt.bucket,
+          endpointname,
+          forLogin
       );
 
       console.log('[endpoint]:', endpoint);
@@ -1896,7 +1901,8 @@ angular.module('web').factory('ossSvs2', [
         httpOptions: {
           timeout: authInfo.httpOptions ? authInfo.httpOptions.timeout : timeout
         },
-        maxRetries: 50,
+        // Login checks should fail promptly so the current account stays usable.
+        maxRetries: forLogin ? 0 : 50,
         cname: isPrivateLink ? false : authInfo.cname || false,
         isRequestPayer: authInfo.requestpaystatus != 'NO',
         sldEnable: isPrivateLink
@@ -1990,11 +1996,11 @@ angular.module('web').factory('ossSvs2', [
       );
     }
 
-    function getOssEndpoint(region, bucket, eptpl) {
-      eptpl = eptpl || AuthInfo.get().eptpl || 'http://{region}.aliyuncs.com';
+    function getOssEndpoint(region, bucket, eptpl, forLogin) {
+      eptpl = eptpl || (!forLogin && AuthInfo.get().eptpl) || 'http://{region}.aliyuncs.com';
 
       // 通过bucket获取endpoint
-      if (bucket && $rootScope.bucketMap && $rootScope.bucketMap[bucket]) {
+      if (!forLogin && bucket && $rootScope.bucketMap && $rootScope.bucketMap[bucket]) {
         var endpoint =
           $rootScope.bucketMap[bucket][
               $rootScope.internalSupported

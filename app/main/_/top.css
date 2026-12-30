@@ -81,3 +81,102 @@
   -webkit-animation: newcolor 5s;
   animation-iteration-count: infinite;
 }
+
+.ak-menu button {
+  border: 0;
+  background: transparent;
+  color: #333;
+  display: flex;
+  align-items: center;
+  padding: 9px 12px;
+}
+.ak-menu .ak-toggle {
+  height: 50px;
+  color: #ccc;
+  padding: 0 15px;
+}
+.ak-toggle .truncate {
+  max-width: 145px;
+  margin: 0 6px;
+}
+.ak-menu.open .ak-toggle,
+.ak-menu .ak-toggle:hover,
+.ak-menu .ak-toggle:focus {
+  color: white;
+  background: #080808;
+}
+.ak-menu .dropdown-menu {
+  width: 300px;
+}
+.ak-menu .dropdown-header {
+  padding: 6px 12px;
+}
+.ak-list {
+  max-height: 48vh;
+  overflow-y: auto;
+}
+.ak-row {
+  display: flex;
+}
+.ak-menu .ak-select {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+}
+.ak-select .fa,
+.ak-action .fa {
+  width: 16px;
+  margin-right: 6px;
+}
+.ak-select small {
+  color: #666;
+  margin-left: auto;
+  padding-left: 8px;
+}
+.ak-select:disabled {
+  color: #247b36;
+  font-weight: bold;
+  cursor: default;
+}
+.ak-menu .ak-edit {
+  color: #666;
+}
+.ak-menu .ak-action {
+  width: 100%;
+  color: #286090;
+}
+.ak-menu .dropdown-menu button:enabled:hover,
+.ak-menu .dropdown-menu button:focus {
+  background: #f2f5f8;
+  color: #204d74;
+}
+.ak-switching {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  background: rgba(0, 0, 0, 0.15);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.ak-switching span {
+  background: #fff;
+  color: #333;
+  padding: 12px 20px;
+  border-radius: 4px;
+}
+
+@media (max-width: 1150px) {
+  .my-nav .app-version {
+    padding-right: 10px;
+  }
+  .my-nav .navbar-nav > li > a, .ak-menu .ak-toggle {
+    padding-left: 7px;
+    padding-right: 7px;
+  }
+  .ak-toggle .truncate {
+    max-width: 96px;
+  }
+}

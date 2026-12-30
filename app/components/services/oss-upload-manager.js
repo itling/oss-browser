@@ -26,7 +26,8 @@ angular.module('web').factory('ossUploadManager', [
     var path = require('path');
     var os = require('os');
 
-    var stopCreatingFlag = false;
+    var creating = { count: 0 };
+    var username;
 
     var concurrency = 0;
 
@@ -34,40 +35,64 @@ angular.module('web').factory('ossUploadManager', [
 
     return {
       init: init,
+      isBusy: isBusy,
       createUploadJobs: createUploadJobs,
       checkStart: checkStart,
       saveProg: saveProg,
 
-      stopCreatingJobs: function() {
-        stopCreatingFlag = true;
-      }
+      stopCreatingJobs: stopCreatingJobs
     };
 
+    function isActive(job) {
+      return ['waiting', 'running', 'verifying', 'retrying'].includes(job.status);
+    }
+
+    function isBusy() {
+      if (!$scope) { return false; }
+      return creating.count > 0 || $scope.lists.uploadJobList.some(isActive);
+    }
+
+    function stopCreatingJobs() {
+      // Invalidate outstanding directory scans, even if a new batch starts immediately.
+      creating = { count: 0 };
+    }
+
     function init(scope) {
+      DelayDone.flush('save_upload_prog');
+      stopCreatingJobs();
       $scope = scope;
+      // The active AK may already have changed when this scope is destroyed.
+      var authInfo = AuthInfo.get();
+      username = authInfo.id || '';
+      scope.$on('$destroy', function() {
+        if (scope !== $scope) { return; }
+        stopCreatingJobs();
+        DelayDone.flush('save_upload_prog');
+        $scope = null;
+      });
       concurrency = 0;
       $scope.lists.uploadJobList = [];
       $scope.retryTimes = 0;
 
       var arr = loadProg();
-      var authInfo = AuthInfo.get();
-
       angular.forEach(arr, function(n) {
         // console.log(n,'<=====');
         var job = createJob(authInfo, n);
 
-        if (
-          job.status == 'waiting' ||
-          job.status == 'running' ||
-          job.status == 'verifying' ||
-          job.status == 'retrying'
-        ) { job.stop(); }
+        if (isActive(job)) { job.stop(); }
 
         addEvents(job);
       });
     }
 
     function addEvents(job) {
+      var owner = $scope;
+      function on(event, fn) {
+        job.on(event, function() {
+          if (owner === $scope) { fn.apply(null, arguments); }
+        });
+      }
+
       $scope.lists.uploadJobList.push(job);
       // $scope.calcTotalProg();
       safeApply($scope);
@@ -76,16 +101,18 @@ angular.module('web').factory('ossUploadManager', [
       // save
       saveProg();
 
-      job.on('partcomplete', function(prog) {
+      on('partcomplete', function(prog) {
         safeApply($scope);
         // save
         saveProg();
       });
 
-      job.on('statuschange', function(status, retryTimes) {
+      on('statuschange', function(status, retryTimes) {
         if (status == 'stopped') {
           concurrency--;
-          $timeout(checkStart, 100);
+          $timeout(function() {
+            if (owner === $scope) { checkStart(); }
+          }, 100);
         }
 
         if (status == 'retrying') {
@@ -96,17 +123,17 @@ angular.module('web').factory('ossUploadManager', [
         // save
         saveProg();
       });
-      job.on('speedChange', function() {
+      on('speedChange', function() {
         safeApply($scope);
       });
 
-      job.on('complete', function() {
+      on('complete', function() {
         concurrency--;
         checkStart();
         checkNeedRefreshFileList(job.to.bucket, job.to.key);
         // $scope.$emit('needrefreshfilelists');
       });
-      job.on('error', function(err) {
+      on('error', function(err) {
         console.error(err);
         concurrency--;
         checkStart();
@@ -114,6 +141,7 @@ angular.module('web').factory('ossUploadManager', [
     }
 
     function checkStart() {
+      if (!$scope) { return; }
       // 流控, 同时只能有 n 个上传任务.
       var maxConcurrency = settingsSvs.maxUploadJobCount.get();
 
@@ -156,12 +184,15 @@ angular.module('web').factory('ossUploadManager', [
      * @param jobsAddedFn {Function} 加入列表完成回调方法， jobs列表已经稳定
      */
     function createUploadJobs(filePaths, bucketInfo, jobsAddingFn) {
-      stopCreatingFlag = false;
+      var batch = creating;
+      batch.count++;
       // console.log('--------uploadFilesHandler:',  filePaths, bucketInfo);
 
       var authInfo = AuthInfo.get();
 
       digArr(filePaths, function() {
+        batch.count--;
+        if (batch !== creating) { return; }
         if (jobsAddingFn) { jobsAddingFn(); }
       });
 
@@ -174,7 +205,7 @@ angular.module('web').factory('ossUploadManager', [
           var n = filePaths[c];
           var dirPath = path.dirname(n);
 
-          if (stopCreatingFlag) { return; }
+          if (batch !== creating) { return; }
 
           dig(filePaths[c], dirPath, function(jobs) {
             t = t.concat(jobs);
@@ -206,7 +237,7 @@ angular.module('web').factory('ossUploadManager', [
 
             // console.log(c,'/',len);
             if (c >= len) { callFn(t); } else {
-              if (stopCreatingFlag) {
+              if (batch !== creating) {
                 return;
               }
 
@@ -217,7 +248,7 @@ angular.module('web').factory('ossUploadManager', [
       }
 
       function dig(absPath, dirPath, callFn) {
-        if (stopCreatingFlag) {
+        if (batch !== creating) {
           return;
         }
 
@@ -235,11 +266,21 @@ angular.module('web').factory('ossUploadManager', [
           ? bucketInfo.key.replace(/(\/*$)/g, '') + '/' + filePath
           : filePath;
 
-        if (fs.statSync(absPath).isDirectory()) {
+        var stats;
+        try {
+          stats = fs.statSync(absPath);
+        } catch (err) {
+          Toast.error(err.message);
+          callFn([]);
+          return;
+        }
+
+        if (stats.isDirectory()) {
           // 创建目录
           ossSvs2
               .createFolder(bucketInfo.region, bucketInfo.bucket, filePath + '/')
               .then(function() {
+                if (batch !== creating) { return; }
               // 判断是否刷新文件列表
                 checkNeedRefreshFileList(bucketInfo.bucket, filePath + '/');
               });
@@ -253,8 +294,10 @@ angular.module('web').factory('ossUploadManager', [
           // });
 
           fs.readdir(absPath, function(err, arr) {
+            if (batch !== creating) { return; }
             if (err) {
               console.log(err.stack);
+              callFn([]);
             } else {
               loop(absPath, dirPath, arr, function(jobs) {
                 $timeout(function() {
@@ -344,6 +387,7 @@ angular.module('web').factory('ossUploadManager', [
      * 保存进度
      */
     function saveProg() {
+      if (!$scope) { return; }
       DelayDone.delayRun(
           'save_upload_prog',
           1000,
@@ -401,8 +445,6 @@ angular.module('web').factory('ossUploadManager', [
       if (!fs.existsSync(folder)) {
         fs.mkdirSync(folder);
       }
-
-      var username = AuthInfo.get().id || '';
 
       return path.join(folder, 'upprog_' + username + '.json');
     }

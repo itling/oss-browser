@@ -47,6 +47,18 @@ Windows7 above, Linux and Mac,不建议使用 windows XP 平台和 windows Serve
 
 - 子用户登录可以指定预设 OSS 路径，配合子用户授权使用。
 
+#### 切换 AccessKey 与设置别名
+
+本分支增加了右上角账号菜单。使用本分支源码构建的客户端即可体验，以上官方 1.19.0 安装包不含此功能。
+
+![右上角 AccessKey 菜单示例](preview/access-key-switch.png)
+
+1. 点击右上角的账号名。如需稍后切回未保存的账号，先点「记住当前 AccessKey」。
+2. 点击「添加 AccessKey」，填写密钥和别名，按需设置 Endpoint 和预设 OSS 路径，再点「保存并切换」。仅在可信设备上保存密钥。
+3. 直接点击菜单中的账号即可切换，无需退出。绿色对勾标记当前账号，右侧铅笔可编辑别名。原「备注」会自动作为别名显示。
+
+如有上传或下载任务，请先暂停或等待完成。新密钥验证失败时，当前账号、目录和已选文件保持不变。
+
 ### (2) Bucket 列表
 
 ![Bucket列表](preview/bucket-list.png)

@@ -5,6 +5,7 @@ angular.module('web').factory('DelayDone', [
 
     return {
       delayRun: delayRun,
+      flush: flush,
       seriesRun: seriesRun
     };
 
@@ -16,24 +17,24 @@ angular.module('web').factory('DelayDone', [
      */
 
     function delayRun(id, timeout, fn, times) {
-      if (!mDelayCall[id]) {
-        mDelayCall[id] = {
-          tid: '',
-          c: 0
-        };
-      }
+      var previous = mDelayCall[id];
+      if (previous) { $timeout.cancel(previous.tid); }
 
-      var n = mDelayCall[id];
-
-      n.c++;
-
-      if (n.c >= times) {
+      var n = { fn: fn, c: previous ? previous.c + 1 : 1 };
+      mDelayCall[id] = n;
+      if (n.c >= times) { return flush(id); }
+      n.tid = $timeout(function() {
+        delete mDelayCall[id];
         fn();
-        n.c = 0;
-      } else {
-        $timeout.cancel(n.tid);
-        n.tid = $timeout(fn, timeout);
-      }
+      }, timeout);
+    }
+
+    function flush(id) {
+      var n = mDelayCall[id];
+      if (!n) { return; }
+      if (n.tid) { $timeout.cancel(n.tid); }
+      delete mDelayCall[id];
+      n.fn();
     }
 
     function seriesRun(arr, fn, doneFn) {

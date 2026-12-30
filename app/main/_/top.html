@@ -58,29 +58,48 @@
           </small>
         </a>
       </li>
-      <li>
-        <a
-          ng-if="authInfo.expiration"
-          uib-tooltip="{{'auth.authToken.info.validUntil'|translate:{expiration:authInfo.expirationStr} }}"
-          tooltip-placement="bottom"
-          tooltip-append-to-body="true"
+      <li class="ak-menu" uib-dropdown>
+        <button
+          class="ak-toggle"
+          type="button"
+          uib-dropdown-toggle
+          ng-disabled="switching"
+          title="{{'auth.switch'|translate}} · {{authInfo.label}}"
         >
-          <span ng-if="!authInfo.desc">
-            {{'tempCert'|translate}}:
-            <!-- 临时凭证: -->
-            {{'auth.authToken.info.leftTime'|translate}}:
-            <!-- 有效时间: -->
+          <i class="fa fa-user" aria-hidden="true"></i>
+          <span class="truncate">{{authInfo.label}}</span>
+          <span ng-if="authInfo.expiration"
+            uib-tooltip="{{'auth.authToken.info.validUntil'|translate:{expiration:authInfo.expirationStr} }}"
+            tooltip-placement="bottom" tooltip-append-to-body="true">
             <span my-timer expiration="authInfo.expiration"></span>
           </span>
-        </a>
-        <a ng-if="!authInfo.expiration">
-          <i class="fa fa-user"></i>
-          <span ng-if="authInfo.desc"
-            >{{authInfo.desc|sub:10}}
-            ({{authInfo.id.substring(0,3)+'..'}})</span
-          >
-          <span ng-if="!authInfo.desc">{{authInfo.id}}</span>
-        </a>
+          <span class="caret"></span>
+        </button>
+        <div class="dropdown-menu dropdown-menu-right" uib-dropdown-menu>
+          <div class="dropdown-header">{{'auth.switch'|translate}}</div>
+          <div class="ak-list">
+            <div class="ak-row" ng-repeat="key in keys track by key.id">
+              <button type="button" class="ak-select" ng-click="switchKey(key)"
+                ng-disabled="key.id === authInfo.id" title="{{key.label}}">
+                <i class="fa fa-check" ng-class="{invisible: key.id !== authInfo.id}" aria-hidden="true"></i>
+                <span class="sr-only" ng-if="key.id === authInfo.id">{{'auth.current'|translate}}</span>
+                <span class="truncate">{{key.label}}</span>
+                <small ng-if="key.desc">{{key.masked}}</small>
+              </button>
+              <button type="button" class="ak-edit" ng-click="editAlias(key)"
+                title="{{'auth.editAlias'|translate}}" aria-label="{{'auth.editAlias'|translate}} · {{key.label}}">
+                <i class="fa fa-pencil" aria-hidden="true"></i>
+              </button>
+            </div>
+          </div>
+          <div class="divider"></div>
+          <button class="ak-action" type="button" ng-if="canRemember" ng-click="rememberCurrent()">
+            <i class="fa fa-save" aria-hidden="true"></i> {{'auth.rememberCurrent'|translate}}
+          </button>
+          <button class="ak-action" type="button" ng-click="addKey()">
+            <i class="fa fa-plus" aria-hidden="true"></i> {{'auth.add'|translate}}
+          </button>
+        </div>
       </li>
       <li>
         <a href="" ng-click="logout()"
@@ -131,6 +150,9 @@
       &nbsp;
     </div>
   </form>
+  <div ng-if="switching" class="ak-switching" role="status">
+    <span><i class="fa fa-spinner fa-spin" aria-hidden="true"></i> {{'auth.switching'|translate}}</span>
+  </div>
 </nav>
 
 <div style="height: 50px;" class="clearfix"></div>

@@ -1,97 +1,180 @@
 angular.module('web').factory('Auth', [
   '$q',
   '$rootScope',
-  '$location',
+  '$state',
   '$translate',
   'ossSvs2',
   'AuthInfo',
-  function($q, $rootScope, $location, $translate, ossSvs2, AuthInfo) {
+  'Const',
+  'ossUploadManager',
+  'ossDownloadManager',
+  function($q, $rootScope, $state, $translate, ossSvs2, AuthInfo, Const,
+      ossUploadManager, ossDownloadManager) {
     var T = $translate.instant;
+    var switching = false;
 
     return {
       login: login,
+      endpointType: endpointType,
+      switchAccessKey: switchAccessKey,
+      switchError: function(err) {
+        if (err && err.code === 'TransfersActive') { return T('auth.transfersActive'); }
+        return T('auth.switchFailed') + (err && err.code ? ' (' + err.code + ')' : '');
+      },
       logout: logout
     };
 
-    function login(data) {
-      if (!data.osspath) { delete data.region; }
-
-      var df = $q.defer();
-
-      data.httpOptions = {
-        timeout: 15000
-      };
-
-      if (data.id.indexOf('STS.') != 0) {
-        delete data.stoken;
+    // Older sessions stored the endpoint but not the selected login mode.
+    function endpointType(data) {
+      if (data.eptplType) { return data.eptplType; }
+      if (data.cname) { return 'cname'; }
+      if (!data.eptpl && data.privateLink) { return 'privateLink'; }
+      if (data.eptpl && !/^https?:\/\/\{region\}\.aliyuncs\.com$/.test(data.eptpl)) {
+        return 'customize';
       }
+      return 'default';
+    }
 
-      $rootScope.internalSupported = data.eptpl
-        ? data.eptpl.indexOf('-internal') != -1
-        : false;
+    // Validate a copy. The active session and its endpoint stay intact until
+    // both OSS and the transfer queue allow the switch.
+    function validate(data, allowRestricted) {
+      // Angular 1.5 does not reject a $q constructor if the SDK throws.
+      try {
+        return verifyCredentials(data, allowRestricted);
+      } catch (err) {
+        return $q.reject(err);
+      }
+    }
 
-      if (data.osspath) {
-        var info = ossSvs2.parseOSSPath(data.osspath);
+    function verifyCredentials(data, allowRestricted) {
+      const candidate = angular.copy(data);
 
-        data.bucket = info.bucket;
+      return $q(function(resolve, reject) {
+        if (!candidate.osspath) { delete candidate.region; }
+        if (candidate.id.indexOf('STS.') !== 0) { delete candidate.stoken; }
+        candidate.eptplType = endpointType(candidate);
+        candidate.httpOptions = { timeout: 15000 };
 
-        ossSvs2
-            .getClient2(data)
-            .listV2({
-              prefix: info.key,
-              'max-keys': 1,
-              delimiter: '/'
-            })
-            .then((result) => {
-              if (result.keyCount !== '0') {
-              // 登录成功
-                AuthInfo.save(data);
-                df.resolve();
-              } else {
-                df.reject({
-                  code: 'Error',
-                  message: T('login.endpoint.error')
-                }); // '请确定Endpoint是否正确'
-              }
-            })['catch']((err) => {
-              df.reject(err);
-            });
-      } else {
-        ossSvs2.getClient(data).listBuckets(function(err, result) {
-          if (err) {
-            if (err.code == 'AccessDeniedError') {
-              // 登录成功
-              AuthInfo.save(data);
-              df.resolve();
+        function invalidEndpoint() {
+          reject({ code: 'Error', message: T('login.endpoint.error') });
+        }
+
+        if (candidate.osspath) {
+          const info = ossSvs2.parseOSSPath(candidate.osspath);
+
+          candidate.bucket = info.bucket;
+          ossSvs2.getClient2(candidate, true).listV2({
+            prefix: info.key,
+            'max-keys': 1,
+            delimiter: '/'
+          }).then(function(result) {
+            if (result.keyCount !== '0') { resolve(candidate); } else { invalidEndpoint(); }
+          }, reject);
+        } else {
+          ossSvs2.getClient(candidate, true).listBuckets(function(err, result) {
+            // Preserve the original sign-in behavior for limited RAM accounts,
+            // but never replace a working session after a denied request.
+            if (err) {
+              if (allowRestricted && err.code === 'AccessDeniedError') { resolve(candidate); }
+              else { reject(err); }
+            } else if (result && result.Buckets) {
+              resolve(candidate);
             } else {
-              // 失败
-              df.reject(err);
+              invalidEndpoint();
             }
-          } else if (result.Buckets) {
-            // 登录成功
-            AuthInfo.save(data);
-            df.resolve();
-          } else {
-            df.reject({
-              code: 'Error', message: T('login.endpoint.error')
-            });
-          }
-        });
+          });
+        }
+      });
+    }
+
+    function activate(data, remember) {
+      delete data.httpOptions;
+      const endpoint = data.eptpl || '';
+      const custom = endpoint.match(/^https?:\/\/(\S*)\.aliyuncs\.com/);
+
+      if (!data.region && custom && endpoint.indexOf('{region}') === -1) {
+        data.region = custom[1].replace('-internal', '');
       }
 
-      return df.promise;
+      if (remember) {
+        AuthInfo.addToHistories(data);
+        AuthInfo.remember(data);
+        localStorage.setItem(Const.KEY_REMEMBER, 'YES');
+      }
+      AuthInfo.save(data);
+      if (data.eptplType === 'privateLink' && data.privateLink) {
+        localStorage.setItem(Const.PRIVATE_LINK, data.privateLink);
+      } else {
+        localStorage.removeItem(Const.PRIVATE_LINK);
+      }
+      $rootScope.internalSupported = endpoint.indexOf('-internal') !== -1;
+      $rootScope.currentAuthInfo = data;
+      $rootScope.bucketMap = {};
+    }
+
+    function login(data, remember) {
+      return validate(data, true).then(function(candidate) {
+        activate(candidate, remember);
+      });
+    }
+
+    function transfersActive() {
+      return ossUploadManager.isBusy() || ossDownloadManager.isBusy();
+    }
+
+    function switchAccessKey(data, remember) {
+      if (switching) { return $q.reject({ code: 'SwitchPending' }); }
+      if (transfersActive()) { return $q.reject({ code: 'TransfersActive' }); }
+
+      const currentId = AuthInfo.get().id;
+
+      switching = true;
+      return validate(data).then(function(candidate) {
+        if (AuthInfo.get().id !== currentId) { return $q.reject({ code: 'SessionChanged' }); }
+        if (transfersActive()) { return $q.reject({ code: 'TransfersActive' }); }
+
+        return replaceSession(candidate, remember);
+      }).finally(function() {
+        switching = false;
+      });
+    }
+
+    function replaceSession(candidate, remember) {
+      const previous = $rootScope.currentAuthInfo;
+      const buckets = $rootScope.bucketMap;
+      const internal = $rootScope.internalSupported;
+      const keys = [Const.AUTH_INFO_KEY, Const.PRIVATE_LINK, Const.AUTH_KEEP];
+
+      if (remember) { keys.push(Const.AUTH_HIS, Const.KEY_REMEMBER); }
+      const saved = keys.map(key => localStorage.getItem(key));
+
+      // A failed write or cancelled transition must not leave the old file
+      // view operating with the new credentials.
+      return $q.resolve().then(function() {
+        activate(candidate, remember);
+        if (!remember && localStorage.getItem(Const.KEY_REMEMBER) === 'YES') {
+          AuthInfo.remember(candidate);
+        }
+        // Reload only the view. Unloading the window clears session-only logins.
+        return $state.reload('files');
+      }).catch(function(err) {
+        $rootScope.currentAuthInfo = previous;
+        $rootScope.bucketMap = buckets;
+        $rootScope.internalSupported = internal;
+        keys.forEach(function(key, i) {
+          if (saved[i] === null) { localStorage.removeItem(key); }
+          else { localStorage.setItem(key, saved[i]); }
+        });
+        return $q.reject(err);
+      });
     }
 
     function logout() {
       $rootScope.bucketMap = {};
-      var df = $q.defer();
-
       AuthInfo.remove();
-      localStorage.removeItem("private-link");
+      localStorage.removeItem(Const.PRIVATE_LINK);
 
-      df.resolve();
-
-      return df.promise;
+      return $q.resolve();
     }
   }
 ]);

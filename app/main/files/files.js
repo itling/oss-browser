@@ -511,6 +511,7 @@ angular
         $timeout(init, 100);
 
         function init() {
+          if ($scope.$$destroyed) { return; }
           var authInfo = AuthInfo.get();
 
           $rootScope.currentAuthInfo = authInfo;
@@ -616,6 +617,7 @@ angular
         }
 
         function goIn(bucket, prefix) {
+          if ($scope.$$destroyed) { return; }
           var ossPath = 'oss://';
 
           if (bucket) {
@@ -626,6 +628,7 @@ angular
         }
 
         function listFiles(info, marker, fn) {
+          if ($scope.$$destroyed) { return; }
           clearObjectsList();
           info = info || $scope.currentInfo;
           $scope.isLoading = true;
@@ -646,6 +649,7 @@ angular
               .listFiles(info.region, info.bucket, info.key, marker || '')
               .then(
                   function(result) {
+                    if ($scope.$$destroyed) { return; }
                     const arr = result.data;
 
                     // eslint-disable-next-line no-unused-expressions
@@ -685,6 +689,7 @@ angular
                     if (fn) { fn(null); }
                   },
                   function(err) {
+                    if ($scope.$$destroyed) { return; }
                     console.error(err);
                     clearObjectsList();
 
@@ -789,9 +794,12 @@ angular
         }
 
         function listBuckets(fn) {
+          if ($scope.$$destroyed) { return; }
           $scope.isLoading = true;
           ossSvs2.listAllBuckets().then(
               function(buckets) {
+                // A request issued before switching keys must not restore the old bucket map.
+                if ($scope.$$destroyed) { return; }
                 $scope.isLoading = false;
                 $scope.buckets = buckets;
 
@@ -807,6 +815,7 @@ angular
                 if (fn) { fn(); }
               },
               function(err) {
+                if ($scope.$$destroyed) { return; }
                 console.error(err);
                 $scope.isLoading = false;
 
@@ -1149,7 +1158,7 @@ angular
           }, 600);
 
           Dialog.showUploadDialog(function(filePaths) {
-            if (!filePaths || filePaths.length == 0) { return; }
+            if ($scope.$$destroyed || !filePaths || filePaths.length == 0) { return; }
 
             $scope.handlers.uploadFilesHandler(filePaths, $scope.currentInfo);
           }, isFolder);
@@ -1164,7 +1173,7 @@ angular
           }, 600);
 
           Dialog.showDownloadDialog(function(folderPaths) {
-            if (!folderPaths || folderPaths.length == 0 || !$scope.sel.has) { return; }
+            if ($scope.$$destroyed || !folderPaths || folderPaths.length == 0 || !$scope.sel.has) { return; }
 
             var to = folderPaths[0];
 

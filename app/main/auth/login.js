@@ -9,8 +9,7 @@ angular.module('web').controller('loginCtrl', [
   'Const',
   'Dialog',
   'Toast',
-  'Cipher',
-  'settingsSvs',
+  'addingKey',
   function(
       $scope,
       _$rootScope,
@@ -21,7 +20,8 @@ angular.module('web').controller('loginCtrl', [
       $location,
       Const,
       Dialog,
-      Toast
+      Toast,
+      addingKey
   ) {
     var DEF_EP_TPL = 'http://{region}.aliyuncs.com';
 
@@ -36,7 +36,8 @@ angular.module('web').controller('loginCtrl', [
     var T = $translate.instant;
 
     angular.extend($scope, {
-      gtab: parseInt(localStorage.getItem('gtag') || 1),
+      addingKey: addingKey,
+      gtab: addingKey ? 1 : parseInt(localStorage.getItem('gtag') || 1),
       flags: {
         remember: 'NO',
         showHis: 'NO',
@@ -46,9 +47,9 @@ angular.module('web').controller('loginCtrl', [
       },
       item: {
         eptpl: DEF_EP_TPL,
+        eptplType: 'default',
         osspath_isdir: false
       },
-      eptplType: 'default',
 
       hideTopNav: 1,
       reg_osspath: /^oss:\/\//,
@@ -67,20 +68,10 @@ angular.module('web').controller('loginCtrl', [
     });
 
     $scope.$watch('gtab', function(v) {
-      localStorage.setItem('gtag', v);
-    });
-
-    $scope.$watch('item.cname', function(v) {
-      console.log('cname: ' + v);
-
-      if (v) {
-        $scope.eptplType = 'cname';
-      }
+      if (!addingKey) { localStorage.setItem('gtag', v); }
     });
 
     function eptplChange(t) {
-      $scope.eptplType = t;
-
       if (t == 'default') {
         $scope.item.eptpl = DEF_EP_TPL;
         $scope.item.cname = false;
@@ -159,6 +150,14 @@ angular.module('web').controller('loginCtrl', [
     init();
 
     function init() {
+      if (addingKey) {
+        // A blank form must not load or modify the existing login preferences.
+        $scope.$on('modal.closing', function(event) {
+          if ($scope.flags.submitting) { event.preventDefault(); }
+        });
+        return;
+      }
+
       $scope.flags.remember = localStorage.getItem(KEY_REMEMBER) || 'NO';
       $scope.flags.showHis = localStorage.getItem(SHOW_HIS) || 'NO';
       $scope.flags.keepLoggedIn =
@@ -172,9 +171,7 @@ angular.module('web').controller('loginCtrl', [
 
       const rememberInfo = AuthInfo.getRemember();
 
-      $scope.eptplType = rememberInfo.eptplType;
-      delete rememberInfo.eptplType;
-      angular.extend($scope.item, rememberInfo);
+      if (rememberInfo.id) { useHis(rememberInfo); }
 
       // 临时token
       $scope.item.authToken = localStorage.getItem(KEY_AUTHTOKEN) || '';
@@ -199,15 +196,6 @@ angular.module('web').controller('loginCtrl', [
 
       $scope.$watch('flags.secure', function(v) {
         localStorage.setItem(SHOW_SECURE, v);
-
-        if ($scope.eptplType === 'default') {
-          var secure = v === 'YES';
-
-          $scope.item.eptpl = $scope.item.eptpl.replace(
-              /^https?/,
-              secure ? 'https' : 'http'
-          );
-        }
       });
 
       $scope.$watch('flags.keepLoggedIn', function(v) {
@@ -216,13 +204,10 @@ angular.module('web').controller('loginCtrl', [
     }
 
     function useHis(h) {
-      if (h.cname) {
-        $scope.eptplType = 'cname';
-      }
-
-      angular.extend($scope.item, h);
-
-      $scope.item.desc = h.desc || '';
+      $scope.item = angular.copy(h);
+      $scope.item.eptplType = Auth.endpointType(h);
+      $scope.flags.secure = h.secure || (/^http:/.test(h.eptpl) ? 'NO' : 'YES');
+      $scope.flags.requestpaystatus = h.requestpaystatus || 'NO';
     }
 
     function showRemoveHis(h) {
@@ -266,85 +251,46 @@ angular.module('web').controller('loginCtrl', [
     }
 
     function onSubmit(form1) {
-      if (!form1.$valid) { return; }
-      localStorage.setItem(KEY_REMEMBER, $scope.flags.remember);
-      const isPrivateLink = $scope.eptplType === "privateLink";
-      if (isPrivateLink) {
-        localStorage.setItem(Const.PRIVATE_LINK, $scope.item.privateLink);
-      } else {
-        localStorage.removeItem(Const.PRIVATE_LINK);
+      if (!form1.$valid || $scope.flags.submitting) { return; }
+
+      const data = angular.copy($scope.item);
+      const remember = $scope.flags.remember === 'YES';
+
+      data.osspath = data.osspath || '';
+      if (data.osspath && !data.osspath.endsWith('/')) { data.osspath += '/'; }
+      data.requestpaystatus = $scope.flags.requestpaystatus;
+      data.secure = $scope.flags.secure;
+      if (data.eptplType === 'default') {
+        data.eptpl = DEF_EP_TPL.replace(/^http/, data.secure === 'YES' ? 'https' : 'http');
       }
-      // osspath 默认给一个 ''，防止出现 osspath 为 undefined, 导致后续逻辑报错情况
-      // 可通过 delete $scope.item.osspath 复现后续错误逻辑
-      $scope.item.osspath = $scope.item.osspath || '';
-
-      if (
-        // $scope.item.osspath_isdir &&   //默认用户登陆的输入都是目录，而不是文件路径
-        $scope.item.osspath &&
-        !$scope.item.osspath.endsWith('/')
-      ) {
-        $scope.item.osspath += '/';
-      }
-
-      var data = angular.copy($scope.item);
-
-      delete data.osspath_isdir;
-      delete data.requestpaystatus;
-
-      if (!data.requestpaystatus) {
-        data.requestpaystatus = localStorage.getItem(SHOW_REQUEST_PAY) || 'NO';
-      }
-
-      data.secure = localStorage.getItem(SHOW_SECURE) || 'YES';
-
-      // trim password
       if (data.secret) { data.secret = data.secret.trim(); }
-
+      delete data.osspath_isdir;
       delete data.authToken;
       delete data.securityToken;
 
-      if (data.id.indexOf('STS.') != 0) {
-        delete data.stoken;
-      }
+      $scope.flags.submitting = true;
+      if (!addingKey) { Toast.info(T('logining'), 1000); }
+      const request = addingKey ? Auth.switchAccessKey(data, true) : Auth.login(data, remember);
 
-      if ($scope.flags.remember == 'YES') {
-        AuthInfo.remember(
-            Object.assign(data, {
-              eptplType: $scope.eptplType
-            })
-        );
-      }
-
-      Toast.info(T('logining'), 1000);
-
-      Auth.login(data).then(
-          function() {
-            if (!data.region && data.eptpl.indexOf('{region}') === -1) {
-              var regExp = /https?:\/\/(\S*)\.aliyuncs\.com/;
-              var res = data.eptpl.match(regExp);
-
-              if (res) {
-                data.region = res[1].replace('-internal', '');
-                AuthInfo.save(data);
-              }
-            }
-
-            if ($scope.flags.remember == 'YES') { AuthInfo.addToHistories(data); }
-
-            Toast.success(T('login.successfully'), 1000);
-            $location.url('/');
-          },
-          function(err) {
-            Toast.error(err.code + ':' + err.message);
-          }
-      );
+      request.then(function() {
+        $scope.flags.submitting = false;
+        if (addingKey) {
+          $scope.$close();
+          Toast.success(T('auth.switched'), 1200);
+        } else {
+          Toast.success(T('login.successfully'), 1000);
+          $location.url('/');
+        }
+      }, function(err) {
+        $scope.flags.submitting = false;
+        Toast.error(addingKey ? Auth.switchError(err) : err.code + ':' + err.message);
+      });
 
       return false;
     }
 
     // token login
     function onSubmit2(form2) {
-      localStorage.removeItem(Const.privateLink);
       if (!form2.$valid) { return; }
 
       if (!$scope.authTokenInfo) {
