@@ -106,7 +106,7 @@
   background: #080808;
 }
 .ak-menu .dropdown-menu {
-  width: 390px;
+  width: 448px;
 }
 .ak-provider {
   font-size: 12px;
@@ -143,6 +143,22 @@
   color: #247b36;
   font-weight: bold;
   cursor: default;
+}
+.ak-details {
+  flex: 1;
+  min-width: 0;
+}
+.ak-details .truncate {
+  display: block;
+}
+.ak-preset {
+  color: #576575;
+  font-size: 12px;
+  font-weight: normal;
+  margin-top: 2px;
+}
+.ak-menu .ak-copy {
+  color: #286090;
 }
 .ak-menu .ak-edit {
   color: #666;

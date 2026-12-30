@@ -43,7 +43,7 @@ async function test(kind) {
   }
   const services = {
     $timeout: timeout,
-    AuthInfo: { get: () => ({ id }) },
+    AuthInfo: { get: () => ({ id }), storageKey: item => item.id },
     settingsSvs: {
       maxUploadJobCount: { get: () => 1 },
       maxDownloadJobCount: { get: () => 1 }

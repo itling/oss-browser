@@ -35,6 +35,7 @@ angular.module('web').controller('topCtrl', [
       switchKey: switchKey,
       addKey: addKey,
       editKey: editKey,
+      copyKey: key => editKey(key, true),
       deleteKey: deleteKey,
       rememberCurrent: rememberCurrent,
       showFavList: showFavList,
@@ -81,7 +82,8 @@ angular.module('web').controller('topCtrl', [
           desc: key.desc || '',
           masked,
           label: key.desc || masked,
-          location: [key.endpoint || (AuthInfo.isS3(key) ? key.region : ''), key.s3path].join(' ').trim()
+          preset: key.osspath || key.s3path,
+          location: [key.endpoint || (AuthInfo.isS3(key) ? key.region : ''), key.osspath || key.s3path].join(' ').trim()
         };
       }
 
@@ -125,12 +127,12 @@ angular.module('web').controller('topCtrl', [
       openKeyForm({});
     }
 
-    function editKey(key) {
+    function editKey(key, copy) {
       const entry = key.uid === $scope.authInfo.uid ? AuthInfo.get()
         : AuthInfo.listHistories().find(item => AuthInfo.identity(item) === key.uid);
 
       if (!entry) { refreshKeys(); return; }
-      openKeyForm({ entry });
+      openKeyForm({ entry, copy });
     }
 
     function openKeyForm(editor) {

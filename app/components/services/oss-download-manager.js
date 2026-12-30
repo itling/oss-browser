@@ -62,7 +62,7 @@ angular.module('web').factory('ossDownloadManager', [
       $scope = scope;
       // The active AK may already have changed when this scope is destroyed.
       var authInfo = AuthInfo.get();
-      username = authInfo.id || '';
+      username = AuthInfo.storageKey(authInfo);
       scope.$on('$destroy', function() {
         if (scope !== $scope) { return; }
         stopCreatingJobs();

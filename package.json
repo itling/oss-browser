@@ -4,7 +4,7 @@
   "main": "dist/main.js",
   "scripts": {
     "test": "ava test",
-    "test:ak": "node tests/access-key-switch.js && node tests/oss-client-options.js && node tests/transfer-switch.js",
+    "test:ak": "node tests/access-key-switch.js && node tests/profiles.js && node tests/oss-client-options.js && node tests/transfer-switch.js",
     "dev": "./node_modules/.bin/npm-run-all --parallel build watch dev:run",
     "dev:run": "./node_modules/.bin/cross-env NODE_ENV=development electron .",
     "dev:run:proxy": "./node_modules/.bin/cross-env http_proxy=http://127.0.0.1:9090 https_proxy=http://127.0.0.1:9090 NODE_ENV=development electron .",

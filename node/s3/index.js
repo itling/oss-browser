@@ -35,6 +35,8 @@ class S3 {
   constructor(account) {
     this.profile = JSON.stringify([account.provider, account.endpoint, account.region,
       account.pathStyle, account.s3path, account.id]);
+    // Keep the old checkpoint namespace for profiles saved before profile IDs.
+    if (/^p-[a-f0-9]{32}$/.test(account.profileId)) this.profile += ':' + account.profileId;
     this.region = account.region || 'us-east-1';
     if (!regionPattern.test(this.region)) throw fail('InvalidRegion');
     this.regions = new Map();

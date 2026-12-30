@@ -49,7 +49,7 @@ const angular = {
 
 for (const file of ['const', 'components/services/authinfo', 'components/services/auth']) {
   vm.runInNewContext(fs.readFileSync(require.resolve('../app/' + file + '.js'), 'utf8'),
-      { angular, localStorage, console, Buffer });
+      { angular, localStorage, console, Buffer, require });
 }
 const { Auth, AuthInfo, Const } = deps;
 const first = { id: 'first0001', secret: 'dummy-one', desc: '开发', eptpl: 'https://oss-cn-shanghai-internal.aliyuncs.com' };
@@ -61,15 +61,15 @@ async function run() {
   assert.strictEqual(Auth.endpointType({ cname: true }), 'cname');
   assert.strictEqual(Auth.endpointType({ privateLink: 'https://private.example' }), 'privateLink');
   assert.strictEqual(AuthInfo.listHistories().length, 0);
-  AuthInfo.save(first);
-  AuthInfo.remember(first);
   AuthInfo.addToHistories(first);
   AuthInfo.addToHistories(second);
-  AuthInfo.setAlias(first.id, '开发环境');
+  AuthInfo.save(first);
+  AuthInfo.remember(first);
+  AuthInfo.setAlias(first.profileId, '开发环境');
   assert.strictEqual(AuthInfo.get().desc, '开发环境');
   assert.strictEqual(AuthInfo.getRemember().desc, '开发环境');
   assert.strictEqual(AuthInfo.listHistories()[1].desc, '开发环境');
-  AuthInfo.setAlias(second.id, '生产环境');
+  AuthInfo.setAlias(second.profileId, '生产环境');
   assert.strictEqual(AuthInfo.listHistories()[0].desc, '生产环境');
   assert.strictEqual(AuthInfo.get().desc, '开发环境');
 
@@ -133,12 +133,12 @@ async function run() {
 
   // An alias never silently opts an unsaved session into credential storage.
   AuthInfo.save({ id: 'unsaved', secret: 'dummy' });
-  AuthInfo.setAlias('unsaved', '临时');
+  AuthInfo.setAlias(AuthInfo.identity(AuthInfo.get()), '临时');
   assert.strictEqual(AuthInfo.get().desc, '临时');
   assert.strictEqual(AuthInfo.listHistories().length, 3);
   assert.notStrictEqual(AuthInfo.getRemember().id, 'unsaved');
 
-  const minio = { ...first, provider: 'minio', endpoint: 'http://localhost:9000', desc: 'local' };
+  const minio = { id:first.id, secret:first.secret, provider: 'minio', endpoint: 'http://localhost:9000', desc: 'local' };
   const rustfs = { ...minio, provider: 'rustfs', desc: 'backup' };
   const remote = { ...minio, endpoint: 'https://storage.example.com' };
   [minio, rustfs, remote].forEach(AuthInfo.addToHistories);
@@ -151,33 +151,36 @@ async function run() {
   assert.ok(AuthInfo.listHistories().find(v => v.id === first.id && !v.provider));
 
   // Replacing an ID edits its original row, without switching to an inactive account.
-  const edit = Auth.editAccessKey(second.id, { ...second, id:'replacement', secret:'new-test-secret' });
+  const edit = Auth.editAccessKey(second.profileId, { ...second, id:'replacement', secret:'new-test-secret' });
   reply(null, { Buckets: [] });
   await edit;
   assert.strictEqual(AuthInfo.get().id, 'unsaved');
   assert.ok(!AuthInfo.listHistories().some(v => v.id === second.id));
   assert.strictEqual(AuthInfo.listHistories().find(v => v.id === 'replacement').secret, 'new-test-secret');
   assert.strictEqual(AuthInfo.listHistories().length, 5);
-  await assert.rejects(Auth.editAccessKey('replacement', first), { code:'DuplicateKey' });
+  const shared = Auth.editAccessKey(second.profileId, first);
+  reply(null, { Buckets: [] });
+  await shared;
+  assert.strictEqual(AuthInfo.listHistories().find(v => v.profileId === second.profileId).id,first.id);
 
   AuthInfo.save(first);
   AuthInfo.remember(first);
   const old = JSON.stringify([...values]);
-  const invalid = Auth.editAccessKey(first.id, { ...first, secret:'bad' });
+  const invalid = Auth.editAccessKey(first.profileId, { ...first, secret:'bad' });
   reply({ code:'InvalidAccessKeyId' });
   await assert.rejects(invalid, {code:'InvalidAccessKeyId'});
   assert.strictEqual(JSON.stringify([...values]), old);
   busy = true;
-  await assert.rejects(Auth.removeAccessKey(first.id), {code:'TransfersActive'});
-  await assert.rejects(Auth.editAccessKey(first.id, first), {code:'TransfersActive'});
+  await assert.rejects(Auth.removeAccessKey(first.profileId), {code:'TransfersActive'});
+  await assert.rejects(Auth.editAccessKey(first.profileId, first), {code:'TransfersActive'});
   busy = false;
-  const change = Auth.editAccessKey(first.id, { ...first, id:'updated', secret:'rotated', desc:'new' });
+  const change = Auth.editAccessKey(first.profileId, { ...first, id:'updated', secret:'rotated', desc:'new' });
   reply(null, { Buckets: [] });
   await change;
   assert.strictEqual(AuthInfo.get().id,'updated');
   assert.strictEqual(AuthInfo.getRemember().secret,'rotated');
   assert.strictEqual(AuthInfo.listHistories().length,5);
-  assert.ok(!AuthInfo.listHistories().some(v => v.id === first.id && !v.provider));
+  assert.strictEqual(AuthInfo.listHistories().filter(v => v.id === first.id && !v.provider).length,1);
   const code = Buffer.from(JSON.stringify(AuthInfo.get())).toString('base64');
   localStorage.setItem(Const.KEY_AUTHTOKEN, code);
   await Auth.removeAccessKey(AuthInfo.identity(minio));
@@ -186,14 +189,14 @@ async function run() {
   assert.ok(AuthInfo.listHistories().some(v => v.provider === 'rustfs'));
   assert.strictEqual(AuthInfo.listHistories().length,4);
   deps.$state.go = name => { assert.strictEqual(name,'login'); };
-  await Auth.removeAccessKey('updated');
+  await Auth.removeAccessKey(first.profileId);
   assert.strictEqual(localStorage.getItem(Const.KEY_AUTHTOKEN), null);
   assert.strictEqual(AuthInfo.get().id,undefined);
   assert.strictEqual(AuthInfo.getRemember().id,undefined);
   assert.strictEqual(AuthInfo.listHistories().length,3);
   assert.strictEqual(root.currentAuthInfo, null);
   AuthInfo.save({id:'unsaved2',secret:'not-for-history'});
-  const transient = Auth.editAccessKey('unsaved2', { ...second, id:'new-session' });
+  const transient = Auth.editAccessKey(AuthInfo.identity(AuthInfo.get()), { ...second, id:'new-session' });
   reply(null, { Buckets: [] });
   await transient;
   assert.strictEqual(AuthInfo.get().id,'new-session');

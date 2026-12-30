@@ -92,7 +92,7 @@ angular.module('web').factory('Fav', [
         fs.mkdirSync(folder);
       }
 
-      var username = AuthInfo.get().id || '';
+      var username = AuthInfo.storageKey(AuthInfo.get());
 
       return path.join(folder, 'fav_' + username + '.json');
     }

@@ -38,17 +38,19 @@ angular.module('web').controller('loginCtrl', [
     var T = $translate.instant;
     const inModal = !!keyEditor;
     const original = keyEditor && keyEditor.entry;
-    const editing = !!original;
+    const copying = !!(keyEditor && keyEditor.copy);
+    const editing = !!original && !copying;
     const originalId = editing && AuthInfo.identity(original);
     let initialConfig;
 
     function canReuseSecret() {
-      return editing && $scope.item.provider === (original.provider || 'oss') && $scope.item.id === original.id;
+      return !!original && $scope.item.provider === (original.provider || 'oss') && $scope.item.id === original.id;
     }
 
     angular.extend($scope, {
       inModal,
       editing,
+      copying,
       canReuseSecret,
       gtab: inModal ? 1 : parseInt(localStorage.getItem('gtag') || 1),
       flags: {
@@ -177,10 +179,17 @@ angular.module('web').controller('loginCtrl', [
 
     function init() {
       if (inModal) {
-        if (editing) {
+        if (original) {
           useHis(original);
           delete $scope.item.secret;
-          initialConfig = formData();
+          if (copying) {
+            delete $scope.item.profileId;
+            delete $scope.item.address;
+            delete $scope.item.bucket;
+            $scope.item.desc = '';
+          } else {
+            initialConfig = formData();
+          }
         }
         $scope.$on('modal.closing', function(event) {
           if ($scope.flags.submitting) { event.preventDefault(); }
@@ -364,8 +373,7 @@ angular.module('web').controller('loginCtrl', [
         $scope.flags.submitting = false;
         const message = AuthInfo.isS3(data) ? err.code || err.message : err.code + ': ' + err.message;
         if (editing && err.code !== 'TransfersActive') {
-          Toast.error(err.code === 'DuplicateKey' ? T('auth.duplicate') :
-            T('auth.editFailed') + (err.code ? ' (' + err.code + ')' : ''));
+          Toast.error(T('auth.editFailed') + (err.code ? ' (' + err.code + ')' : ''));
         } else {
           Toast.error(inModal ? Auth.switchError(err) : message);
         }
@@ -383,6 +391,7 @@ angular.module('web').controller('loginCtrl', [
       }
 
       var data = angular.copy($scope.authTokenInfo);
+      delete data.profileId;
 
       Toast.info(T('logining'), 1000); // '正在登录...'
 

@@ -1,6 +1,6 @@
 <div ng-if="!inModal" ng-include="'main/_/top.html'"></div>
 <div ng-if="inModal" class="modal-header">
-  <h4 class="modal-title">{{(editing ? 'auth.editKey' : 'auth.add')|translate}}</h4>
+  <h4 class="modal-title">{{(copying ? 'auth.copyProfile' : (editing ? 'auth.editKey' : 'auth.add'))|translate}}</h4>
 </div>
 
 <script type="text/ng-template" id="auth-endpoint-popup.html">
@@ -64,6 +64,7 @@
           name="form1"
           ng-submit="onSubmit(form1)"
         >
+          <p ng-if="copying" class="alert alert-info">{{'auth.copyHint'|translate}}</p>
           <div class="form-group">
             <label for="provider" class="col-sm-4 control-label">{{'s3.provider'|translate}}</label>
             <div class="col-sm-8">
@@ -546,7 +547,7 @@
         <td>{{$index+1}}</td>
         <td>{{h.id}}</td>
         <td>{{providerName(h)}} {{h.endpoint}}</td>
-        <td>{{h.desc}}</td>
+        <td>{{h.desc}}<div class="text-muted break">{{h.osspath || h.s3path}}</div></td>
         <td>
           <a href="" ng-click="useHis(h)">{{'use'|translate}}</a> |
           <a href="" ng-click="showRemoveHis(h)" class="text-danger"

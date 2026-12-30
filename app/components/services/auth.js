@@ -43,7 +43,7 @@ angular.module('web').factory('Auth', [
     function validate(data, allowRestricted) {
       // Angular 1.5 does not reject a $q constructor if the SDK throws.
       try {
-        return verifyCredentials(data, allowRestricted);
+        return verifyCredentials(data, allowRestricted).then(normalizeProfile);
       } catch (err) {
         return $q.reject(err);
       }
@@ -59,7 +59,10 @@ angular.module('web').factory('Auth', [
           client.list(client.bucket, client.prefix).then(() => resolve(candidate), reject);
           return;
         }
-        if (!candidate.osspath) { delete candidate.region; }
+        if (!candidate.osspath) {
+          delete candidate.region;
+          delete candidate.bucket;
+        }
         if (candidate.id.indexOf('STS.') !== 0) { delete candidate.stoken; }
         candidate.eptplType = endpointType(candidate);
         candidate.httpOptions = { timeout: 15000 };
@@ -77,7 +80,8 @@ angular.module('web').factory('Auth', [
             'max-keys': 1,
             delimiter: '/'
           }).then(function(result) {
-            if (result.keyCount !== '0') { resolve(candidate); } else { invalidEndpoint(); }
+            // A valid, empty prefix also has a count of zero.
+            if (result && result.keyCount != null) { resolve(candidate); } else { invalidEndpoint(); }
           }, reject);
         } else {
           ossSvs2.getClient(candidate, true).listBuckets(function(err, result) {
@@ -96,7 +100,7 @@ angular.module('web').factory('Auth', [
       });
     }
 
-    function activate(data, remember) {
+    function normalizeProfile(data) {
       delete data.httpOptions;
       const endpoint = data.eptpl || '';
       const custom = endpoint.match(/^https?:\/\/(\S*)\.aliyuncs\.com/);
@@ -104,6 +108,12 @@ angular.module('web').factory('Auth', [
       if (!data.region && custom && endpoint.indexOf('{region}') === -1) {
         data.region = custom[1].replace('-internal', '');
       }
+
+      return data;
+    }
+
+    function activate(data, remember) {
+      const endpoint = data.eptpl || '';
 
       if (remember) {
         AuthInfo.addToHistories(data);
@@ -123,6 +133,16 @@ angular.module('web').factory('Auth', [
 
     function login(data, remember) {
       return validate(data, true).then(function(candidate) {
+        // A prefilled login form can be used to create another profile.
+        // Preserve the selected ID only when its target and alias still match.
+        const selected = candidate.profileId && AuthInfo.listHistories()
+            .find(item => item.profileId === candidate.profileId);
+        const fields = ['id', 'desc', 'osspath', 's3path', 'region', 'endpoint', 'eptpl',
+          'privateLink', 'eptplcname', 'pathStyle'];
+        if (!selected || fields.some(key => (selected[key] || '') !== (candidate[key] || ''))) {
+          candidate.profileId = AuthInfo.newProfileId();
+          delete candidate.address;
+        }
         activate(candidate, remember);
       });
     }
@@ -133,19 +153,16 @@ angular.module('web').factory('Auth', [
 
     function editAccessKey(id, data) {
       const current = AuthInfo.identity(AuthInfo.get());
-      const next = AuthInfo.identity(data);
-      const history = AuthInfo.listHistories();
-      const exists = uid => history.some(item => AuthInfo.identity(item) === uid);
-
-      if (next !== id && (next === current || exists(next))) {
-        return $q.reject({ code: 'DuplicateKey' });
-      }
+      // Editing replaces exactly one profile, even when the key, provider,
+      // endpoint or prefix changes to match another saved connection.
+      data = Object.assign({}, data, { profileId: id });
       if (id === current) { return switchAccessKey(data, false, id); }
-      if (!exists(id)) { return $q.reject({ code: 'SessionChanged' }); }
+      if (!AuthInfo.listHistories().some(item => AuthInfo.identity(item) === id)) {
+        return $q.reject({ code: 'SessionChanged' });
+      }
 
       return validate(data).then(function(candidate) {
         if (current !== AuthInfo.identity(AuthInfo.get())) { return $q.reject({ code: 'SessionChanged' }); }
-        delete candidate.httpOptions;
         return withRollback(() => AuthInfo.replaceHistory(id, candidate));
       });
     }
@@ -176,6 +193,8 @@ angular.module('web').factory('Auth', [
         if (transfersActive()) { return $q.reject({ code: 'TransfersActive' }); }
 
         return withRollback(function() {
+          // The Add dialog always creates a new record, including when copied.
+          if (remember) { candidate.profileId = AuthInfo.newProfileId(); }
           activate(candidate, remember);
           if (editedId) {
             AuthInfo.replaceHistory(editedId, candidate);

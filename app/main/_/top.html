@@ -84,8 +84,15 @@
                 <i class="fa fa-check" ng-class="{invisible: key.uid !== authInfo.uid}" aria-hidden="true"></i>
                 <span class="sr-only" ng-if="key.uid === authInfo.uid">{{'auth.current'|translate}}</span>
                 <span class="ak-provider">{{key.provider}}</span>
-                <span class="truncate">{{key.label}}</span>
+                <span class="ak-details">
+                  <span class="truncate">{{key.label}}</span>
+                  <span class="ak-preset truncate" ng-if="key.preset">{{key.preset}}</span>
+                </span>
                 <small ng-if="key.desc">{{key.masked}}</small>
+              </button>
+              <button type="button" class="ak-copy" ng-click="copyKey(key)"
+                title="{{'auth.copyProfile'|translate}}" aria-label="{{'auth.copyProfile'|translate}} · {{key.label}}">
+                <i class="fa fa-clone" aria-hidden="true"></i>
               </button>
               <button type="button" class="ak-edit" ng-click="editKey(key)"
                 title="{{'auth.editKey'|translate}}" aria-label="{{'auth.editKey'|translate}} · {{key.label}}">

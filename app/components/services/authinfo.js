@@ -7,15 +7,37 @@ angular.module('web').factory('AuthInfo', [
     var AUTH_HIS = Const.AUTH_HIS;
     var AUTH_KEEP = Const.AUTH_KEEP;
 
-    // Existing OSS records have no provider. A self-hosted service may reuse
-    // the same key ID on several independent installations.
+    const crypto = require('crypto');
+
+    function newProfileId() {
+      return 'p-' + crypto.randomBytes(16).toString('hex');
+    }
+
+    // Read old history, session and remember records with the same stable
+    // identity. Do not rewrite the user's encrypted records on startup.
     function identity(item) {
-      if (!item.provider || item.provider === 'oss') { return item.id; }
-      return JSON.stringify([item.provider, item.endpoint, item.region, item.s3path, item.id]);
+      if (item.profileId || !item.id) { return item.profileId; }
+      const legacy = !item.provider || item.provider === 'oss' ? item.id :
+        JSON.stringify([item.provider, item.endpoint, item.region, item.s3path, item.id]);
+      return 'legacy-' + crypto.createHash('sha256').update(legacy).digest('hex');
+    }
+
+    function restore(item) {
+      if (item && item.id && !item.profileId) { item.profileId = identity(item); }
+      return item;
+    }
+
+    // Old profiles retain their bookmark and checkpoint filenames.
+    function storageKey(item) {
+      if (!/^p-[a-f0-9]{32}$/.test(item.profileId)) { return item.id || ''; }
+      const target = [item.id, item.eptpl, item.eptplcname, item.privateLink, item.region, item.osspath];
+      return item.profileId + '-' + crypto.createHash('sha256').update(JSON.stringify(target)).digest('hex');
     }
 
     return {
       identity: identity,
+      newProfileId: newProfileId,
+      storageKey: storageKey,
       isS3: item => !!item.provider && item.provider !== 'oss',
       providerName: item => ({
         oss: 'OSS', aws: 'AWS S3', minio: 'MinIO', rustfs: 'RustFS', s3: 'S3'
@@ -69,6 +91,7 @@ angular.module('web').factory('AuthInfo', [
     }
 
     function addToHistories(obj) {
+      if (!obj.profileId) { obj.profileId = newProfileId(); }
       var arr = get(AUTH_HIS, []);
 
       for (var i = 0; i < arr.length; i++) {
@@ -129,7 +152,8 @@ angular.module('web').factory('AuthInfo', [
         try {
           str = Cipher.decipher(str);
 
-          return JSON.parse(str);
+          const value = JSON.parse(str);
+          return Array.isArray(value) ? value.map(restore) : restore(value);
         } catch (e) {
           console.warn('Unable to read stored login information.');
         }
