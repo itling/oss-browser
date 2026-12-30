@@ -1,6 +1,6 @@
-<div ng-if="!addingKey" ng-include="'main/_/top.html'"></div>
-<div ng-if="addingKey" class="modal-header">
-  <h4 class="modal-title">{{'auth.add'|translate}}</h4>
+<div ng-if="!inModal" ng-include="'main/_/top.html'"></div>
+<div ng-if="inModal" class="modal-header">
+  <h4 class="modal-title">{{(editing ? 'auth.editKey' : 'auth.add')|translate}}</h4>
 </div>
 
 <script type="text/ng-template" id="auth-endpoint-popup.html">
@@ -33,15 +33,15 @@
   </div>
 </script>
 
-<div ng-style="!addingKey && {overflow:'auto', height:'100%'}">
-  <div ng-if="!addingKey" class="clearfix" style="height: 40px"></div>
+<div ng-style="!inModal && {overflow:'auto', height:'100%'}">
+  <div ng-if="!inModal" class="clearfix" style="height: 40px"></div>
 
-  <div ng-class="{'col-sm-8 col-sm-offset-2': !addingKey}">
-    <div ng-class="{'panel panel-default shadow10': !addingKey}">
+  <div ng-class="{'col-sm-8 col-sm-offset-2': !inModal}">
+    <div ng-class="{'panel panel-default shadow10': !inModal}">
       <!-- <div class="panel-heading">
       AK登录
        </div> -->
-      <div ng-show="!addingKey" class="panel-heading pd0" style="border: 0">
+      <div ng-show="!inModal" class="panel-heading pd0" style="border: 0">
         <ul class="nav nav-tabs">
           <li role="presentation" ng-class="{active:gtab==1}">
             <a href="" ng-click="gtab=1">
@@ -228,12 +228,13 @@
             <div class="col-sm-8">
               <input
                 type="password"
-                required
+                autocomplete="new-password"
+                ng-required="!canReuseSecret()"
                 ng-model="item.secret"
                 class="form-control"
                 id="akey"
                 name="akey"
-                placeholder="{{'auth.secret.placeholder'|translate}}"
+                placeholder="{{(canReuseSecret() ? 'auth.keepSecret' : 'auth.secret.placeholder')|translate}}"
               />
             </div>
           </div>
@@ -248,7 +249,7 @@
             >
             <div class="col-sm-8">
               <input
-                type="text"
+                type="password"
                 required
                 ng-model="item.stoken"
                 class="form-control"
@@ -375,7 +376,7 @@
             </div>
           </div>
 
-          <div class="form-group" ng-if="!addingKey">
+          <div class="form-group" ng-if="!inModal">
             <div class="col-sm-offset-4 col-sm-8">
               <div class="checkbox">
                 <label style="margin-right: 20px">
@@ -413,16 +414,16 @@
 
           <div class="form-group">
             <div class="col-sm-offset-4 col-sm-8">
-              <p ng-if="addingKey" class="help-block">{{'auth.saveHint'|translate}}</p>
-              <button type="submit" class="btn btn-primary" ng-disabled="flags.submitting">
+              <p ng-if="inModal && !editing" class="help-block">{{'auth.saveHint'|translate}}</p>
+              <button type="submit" class="btn btn-primary" ng-disabled="flags.submitting || (editing && form1.$invalid)">
                 <i ng-if="flags.submitting" class="fa fa-spinner fa-spin"></i>
-                {{(addingKey ? 'auth.saveAndSwitch' : 'auth.login')|translate}}
+                {{(editing ? 'save' : (inModal ? 'auth.saveAndSwitch' : 'auth.login'))|translate}}
               </button>
-              <button ng-if="addingKey" type="button" class="btn btn-default"
+              <button ng-if="inModal" type="button" class="btn btn-default"
                 ng-disabled="flags.submitting" ng-click="$dismiss()">{{'cancel'|translate}}</button>
 
               <button
-                ng-if="!addingKey"
+                ng-if="!inModal"
                 type="button"
                 class="btn btn-default"
                 ng-model="flags.showHis"
@@ -515,7 +516,7 @@
 
   <div class="clearfix"></div>
 
-  <div ng-if="gtab==1 && !addingKey" class="col-xs-12" ng-show="flags.showHis=='YES'">
+  <div ng-if="gtab==1 && !inModal" class="col-xs-12" ng-show="flags.showHis=='YES'">
     <header>
       <h4 class="col-xs-6">
         {{'auth.akHistories'|translate}}

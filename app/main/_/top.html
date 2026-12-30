@@ -87,9 +87,13 @@
                 <span class="truncate">{{key.label}}</span>
                 <small ng-if="key.desc">{{key.masked}}</small>
               </button>
-              <button type="button" class="ak-edit" ng-click="editAlias(key)"
-                title="{{'auth.editAlias'|translate}}" aria-label="{{'auth.editAlias'|translate}} · {{key.label}}">
+              <button type="button" class="ak-edit" ng-click="editKey(key)"
+                title="{{'auth.editKey'|translate}}" aria-label="{{'auth.editKey'|translate}} · {{key.label}}">
                 <i class="fa fa-pencil" aria-hidden="true"></i>
+              </button>
+              <button type="button" class="ak-delete" ng-click="deleteKey(key)"
+                title="{{'auth.deleteKey'|translate}}" aria-label="{{'auth.deleteKey'|translate}} · {{key.label}} {{key.masked}}">
+                <i class="fa fa-trash-o" aria-hidden="true"></i>
               </button>
             </div>
           </div>

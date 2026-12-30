@@ -29,7 +29,7 @@ angular
               url: '/login',
               templateUrl: 'main/auth/login.html',
               controller: 'loginCtrl',
-              resolve: { addingKey: () => false }
+              resolve: { keyEditor: () => null }
             });
 
         $urlRouterProvider.otherwise('/');

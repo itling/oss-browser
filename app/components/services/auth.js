@@ -17,6 +17,8 @@ angular.module('web').factory('Auth', [
       login: login,
       endpointType: endpointType,
       switchAccessKey: switchAccessKey,
+      editAccessKey: editAccessKey,
+      removeAccessKey: removeAccessKey,
       switchError: function(err) {
         if ($rootScope.s3Busy) { return T('s3.busy'); }
         if (err && err.code === 'TransfersActive') { return T('auth.transfersActive'); }
@@ -129,7 +131,40 @@ angular.module('web').factory('Auth', [
       return $rootScope.s3Busy || ossUploadManager.isBusy() || ossDownloadManager.isBusy();
     }
 
-    function switchAccessKey(data, remember) {
+    function editAccessKey(id, data) {
+      const current = AuthInfo.identity(AuthInfo.get());
+      const next = AuthInfo.identity(data);
+      const history = AuthInfo.listHistories();
+      const exists = uid => history.some(item => AuthInfo.identity(item) === uid);
+
+      if (next !== id && (next === current || exists(next))) {
+        return $q.reject({ code: 'DuplicateKey' });
+      }
+      if (id === current) { return switchAccessKey(data, false, id); }
+      if (!exists(id)) { return $q.reject({ code: 'SessionChanged' }); }
+
+      return validate(data).then(function(candidate) {
+        if (current !== AuthInfo.identity(AuthInfo.get())) { return $q.reject({ code: 'SessionChanged' }); }
+        delete candidate.httpOptions;
+        return withRollback(() => AuthInfo.replaceHistory(id, candidate));
+      });
+    }
+
+    function removeAccessKey(id) {
+      if (switching) { return $q.reject({ code: 'SwitchPending' }); }
+      const active = id === AuthInfo.identity(AuthInfo.get());
+
+      if (active && transfersActive()) { return $q.reject({ code: 'TransfersActive' }); }
+      return withRollback(function() {
+        AuthInfo.removeFromHistories(id);
+        if (active) {
+          logout();
+          return $state.go('login');
+        }
+      });
+    }
+
+    function switchAccessKey(data, remember, editedId) {
       if (switching) { return $q.reject({ code: 'SwitchPending' }); }
       if (transfersActive()) { return $q.reject({ code: 'TransfersActive' }); }
 
@@ -140,31 +175,31 @@ angular.module('web').factory('Auth', [
         if (AuthInfo.identity(AuthInfo.get()) !== currentId) { return $q.reject({ code: 'SessionChanged' }); }
         if (transfersActive()) { return $q.reject({ code: 'TransfersActive' }); }
 
-        return replaceSession(candidate, remember);
+        return withRollback(function() {
+          activate(candidate, remember);
+          if (editedId) {
+            AuthInfo.replaceHistory(editedId, candidate);
+          } else if (!remember && localStorage.getItem(Const.KEY_REMEMBER) === 'YES') {
+            AuthInfo.remember(candidate);
+          }
+          // Only reload the view. Unloading the window clears session-only logins.
+          return $state.reload('files');
+        });
       }).finally(function() {
         switching = false;
       });
     }
 
-    function replaceSession(candidate, remember) {
+    function withRollback(change) {
       const previous = $rootScope.currentAuthInfo;
       const buckets = $rootScope.bucketMap;
       const internal = $rootScope.internalSupported;
-      const keys = [Const.AUTH_INFO_KEY, Const.PRIVATE_LINK, Const.AUTH_KEEP];
-
-      if (remember) { keys.push(Const.AUTH_HIS, Const.KEY_REMEMBER); }
+      const keys = [Const.AUTH_INFO_KEY, Const.PRIVATE_LINK, Const.AUTH_KEEP,
+        Const.AUTH_HIS, Const.KEY_REMEMBER, Const.KEY_AUTHTOKEN];
       const saved = keys.map(key => localStorage.getItem(key));
 
-      // A failed write or cancelled transition must not leave the old file
-      // view operating with the new credentials.
-      return $q.resolve().then(function() {
-        activate(candidate, remember);
-        if (!remember && localStorage.getItem(Const.KEY_REMEMBER) === 'YES') {
-          AuthInfo.remember(candidate);
-        }
-        // Reload only the view. Unloading the window clears session-only logins.
-        return $state.reload('files');
-      }).catch(function(err) {
+      // Keep the displayed account and saved records consistent on write or routing errors.
+      return $q.resolve().then(change).catch(function(err) {
         $rootScope.currentAuthInfo = previous;
         $rootScope.bucketMap = buckets;
         $rootScope.internalSupported = internal;
@@ -177,6 +212,7 @@ angular.module('web').factory('Auth', [
     }
 
     function logout() {
+      $rootScope.currentAuthInfo = null;
       $rootScope.bucketMap = {};
       AuthInfo.remove();
       localStorage.removeItem(Const.PRIVATE_LINK);

@@ -34,7 +34,8 @@ angular.module('web').controller('topCtrl', [
       logout: logout,
       switchKey: switchKey,
       addKey: addKey,
-      editAlias: editAlias,
+      editKey: editKey,
+      deleteKey: deleteKey,
       rememberCurrent: rememberCurrent,
       showFavList: showFavList,
       showAbout: showAbout,
@@ -121,31 +122,42 @@ angular.module('web').controller('topCtrl', [
     }
 
     function addKey() {
+      openKeyForm({});
+    }
+
+    function editKey(key) {
+      const entry = key.uid === $scope.authInfo.uid ? AuthInfo.get()
+        : AuthInfo.listHistories().find(item => AuthInfo.identity(item) === key.uid);
+
+      if (!entry) { refreshKeys(); return; }
+      openKeyForm({ entry });
+    }
+
+    function openKeyForm(editor) {
       $modal.open({
         templateUrl: 'main/auth/login.html',
         controller: 'loginCtrl',
         backdrop: 'static',
-        resolve: { addingKey: () => true }
+        resolve: { keyEditor: () => editor }
+      }).result.then(function() {
+        if (!$scope.$$destroyed) { refreshKeys(); }
       });
     }
 
-    function editAlias(key) {
+    function deleteKey(key) {
       $modal.open({
-        templateUrl: 'main/modals/ak-alias.html',
+        templateUrl: 'main/modals/ak-delete.html',
         controller: ['$scope', function(scope) {
-          scope.alias = key.desc;
-          scope.masked = key.masked;
+          scope.key = key;
+          scope.active = key.uid === AuthInfo.identity(AuthInfo.get());
         }]
-      }).result.then(function(alias) {
-        try {
-          AuthInfo.setAlias(key.uid, alias || '');
-        } catch (err) {
-          Toast.error(T('auth.saveFailed'));
-        }
-        refreshKeys();
-        if ($rootScope.currentAuthInfo && AuthInfo.identity($rootScope.currentAuthInfo) === key.uid) {
-          $rootScope.currentAuthInfo.desc = $scope.authInfo.desc;
-        }
+      }).result.then(function() {
+        Auth.removeAccessKey(key.uid).then(function() {
+          if (!$scope.$$destroyed) { refreshKeys(); }
+          Toast.success(T('auth.deleted'));
+        }, function(err) {
+          Toast.error(err.code === 'TransfersActive' ? Auth.switchError(err) : T('auth.saveFailed'));
+        });
       });
     }
 

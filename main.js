@@ -22,18 +22,9 @@ log.transports.console.level = false;
 
 ///*****************************************
 //静态服务
-var PORTS = [7123, 7124, 7125, 7126];
-
-for (var port of PORTS) {
-  try {
-    //var subp = require('child_process').fork('./server.js',[port]);
-    require("./server.js").listen(port);
-    console.log("listening on port " + port);
-    break;
-  } catch (e) {
-    console.log(e);
-  }
-}
+// Let the OS allocate a loopback port even when another build is running.
+// Address-in-use errors from listen() are asynchronous, not caught by try/catch.
+const previewServer = require("./server.js").listen(0, "127.0.0.1");
 
 app.commandLine.appendSwitch("ignore-certificate-errors");
 ///*****************************************
@@ -112,7 +103,10 @@ ipcMain.on("asynchronous", (event, data) => {
   switch (data.key) {
     case "getStaticServerPort":
       //在main process里向web page发出message
-      event.sender.send("asynchronous-reply", { key: data.key, port: port });
+      event.sender.send("asynchronous-reply", {
+        key: data.key,
+        port: previewServer.address().port,
+      });
       break;
     case "openDevTools":
       process.env["DEBUG"] = 'ali-oss';

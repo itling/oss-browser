@@ -49,7 +49,8 @@ angular.module('web').factory('AuthInfo', [
       cleanHistories: function() {
         remove(AUTH_HIS);
       },
-      removeFromHistories: removeFromHistories,
+      replaceHistory: replaceHistory,
+      removeFromHistories: id => replaceHistory(id, null),
       addToHistories: addToHistories
     };
 
@@ -80,17 +81,33 @@ angular.module('web').factory('AuthInfo', [
       arr.unshift(obj);
       save(AUTH_HIS, arr, []);
     }
-    function removeFromHistories(id) {
-      var arr = get(AUTH_HIS, []);
 
-      for (var i = 0; i < arr.length; i++) {
-        if (identity(arr[i]) === id) {
-          arr.splice(i, 1);
-          i--;
+    // Replace the original entry in place, even if its identity changed.
+    // Never promote a session-only credential into saved history.
+    function replaceHistory(id, replacement) {
+      const history = get(AUTH_HIS, []);
+      const index = history.findIndex(item => identity(item) === id);
+
+      if (index !== -1) {
+        if (replacement) { history[index] = replacement; }
+        else { history.splice(index, 1); }
+        save(AUTH_HIS, history);
+      }
+      // A login code may also contain the replaced or removed credentials.
+      const token = localStorage.getItem(Const.KEY_AUTHTOKEN);
+      if (token) {
+        let info;
+        try { info = JSON.parse(Buffer.from(token, 'base64').toString()); }
+        catch (err) { /* An unrelated, incomplete login code can be left alone. */ }
+        if (info && identity(info) === id) { remove(Const.KEY_AUTHTOKEN); }
+      }
+      if (identity(get(AUTH_KEEP)) === id) {
+        if (replacement) { save(AUTH_KEEP, replacement); }
+        else {
+          remove(AUTH_KEEP);
+          localStorage.setItem(Const.KEY_REMEMBER, 'NO');
         }
       }
-
-      save(AUTH_HIS, arr, []);
     }
 
     function saveToAuthInfo(opt) {

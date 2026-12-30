@@ -106,7 +106,7 @@
   background: #080808;
 }
 .ak-menu .dropdown-menu {
-  width: 342px;
+  width: 390px;
 }
 .ak-provider {
   font-size: 12px;
@@ -185,4 +185,13 @@
   .ak-toggle .truncate {
     max-width: 96px;
   }
+}
+
+.ak-menu .ak-delete {
+  color: #b43838;
+}
+.ak-menu .dropdown-menu .ak-delete:enabled:hover,
+.ak-menu .dropdown-menu .ak-delete:focus {
+  background: #fbecec;
+  color: #992828;
 }

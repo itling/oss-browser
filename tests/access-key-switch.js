@@ -49,7 +49,7 @@ const angular = {
 
 for (const file of ['const', 'components/services/authinfo', 'components/services/auth']) {
   vm.runInNewContext(fs.readFileSync(require.resolve('../app/' + file + '.js'), 'utf8'),
-      { angular, localStorage, console });
+      { angular, localStorage, console, Buffer });
 }
 const { Auth, AuthInfo, Const } = deps;
 const first = { id: 'first0001', secret: 'dummy-one', desc: '开发', eptpl: 'https://oss-cn-shanghai-internal.aliyuncs.com' };
@@ -149,6 +149,56 @@ async function run() {
   AuthInfo.removeFromHistories(AuthInfo.identity(remote));
   assert.strictEqual(AuthInfo.listHistories().length, 5);
   assert.ok(AuthInfo.listHistories().find(v => v.id === first.id && !v.provider));
+
+  // Replacing an ID edits its original row, without switching to an inactive account.
+  const edit = Auth.editAccessKey(second.id, { ...second, id:'replacement', secret:'new-test-secret' });
+  reply(null, { Buckets: [] });
+  await edit;
+  assert.strictEqual(AuthInfo.get().id, 'unsaved');
+  assert.ok(!AuthInfo.listHistories().some(v => v.id === second.id));
+  assert.strictEqual(AuthInfo.listHistories().find(v => v.id === 'replacement').secret, 'new-test-secret');
+  assert.strictEqual(AuthInfo.listHistories().length, 5);
+  await assert.rejects(Auth.editAccessKey('replacement', first), { code:'DuplicateKey' });
+
+  AuthInfo.save(first);
+  AuthInfo.remember(first);
+  const old = JSON.stringify([...values]);
+  const invalid = Auth.editAccessKey(first.id, { ...first, secret:'bad' });
+  reply({ code:'InvalidAccessKeyId' });
+  await assert.rejects(invalid, {code:'InvalidAccessKeyId'});
+  assert.strictEqual(JSON.stringify([...values]), old);
+  busy = true;
+  await assert.rejects(Auth.removeAccessKey(first.id), {code:'TransfersActive'});
+  await assert.rejects(Auth.editAccessKey(first.id, first), {code:'TransfersActive'});
+  busy = false;
+  const change = Auth.editAccessKey(first.id, { ...first, id:'updated', secret:'rotated', desc:'new' });
+  reply(null, { Buckets: [] });
+  await change;
+  assert.strictEqual(AuthInfo.get().id,'updated');
+  assert.strictEqual(AuthInfo.getRemember().secret,'rotated');
+  assert.strictEqual(AuthInfo.listHistories().length,5);
+  assert.ok(!AuthInfo.listHistories().some(v => v.id === first.id && !v.provider));
+  const code = Buffer.from(JSON.stringify(AuthInfo.get())).toString('base64');
+  localStorage.setItem(Const.KEY_AUTHTOKEN, code);
+  await Auth.removeAccessKey(AuthInfo.identity(minio));
+  assert.strictEqual(localStorage.getItem(Const.KEY_AUTHTOKEN), code);
+  assert.strictEqual(AuthInfo.get().id,'updated');
+  assert.ok(AuthInfo.listHistories().some(v => v.provider === 'rustfs'));
+  assert.strictEqual(AuthInfo.listHistories().length,4);
+  deps.$state.go = name => { assert.strictEqual(name,'login'); };
+  await Auth.removeAccessKey('updated');
+  assert.strictEqual(localStorage.getItem(Const.KEY_AUTHTOKEN), null);
+  assert.strictEqual(AuthInfo.get().id,undefined);
+  assert.strictEqual(AuthInfo.getRemember().id,undefined);
+  assert.strictEqual(AuthInfo.listHistories().length,3);
+  assert.strictEqual(root.currentAuthInfo, null);
+  AuthInfo.save({id:'unsaved2',secret:'not-for-history'});
+  const transient = Auth.editAccessKey('unsaved2', { ...second, id:'new-session' });
+  reply(null, { Buckets: [] });
+  await transient;
+  assert.strictEqual(AuthInfo.get().id,'new-session');
+  assert.strictEqual(AuthInfo.getRemember().id,undefined);
+  assert.strictEqual(AuthInfo.listHistories().length,3);
 
   const previousHistory = localStorage.getItem(Const.AUTH_HIS);
   deps.Cipher.cipher = () => { throw new Error('cipher unavailable'); };

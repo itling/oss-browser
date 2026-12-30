@@ -47,7 +47,7 @@ Build this branch to use the account menu in the upper right. The upstream 1.19.
 
 Select **Remember current AccessKey** if you want to return to an unsaved key later. Select **Add AccessKey** to enter another key, give it an alias, and choose **Save and switch**. Only save keys on a trusted computer.
 
-Select a saved key to switch without signing out. The check mark shows the active key. Use the pencil to rename a key. Existing descriptions appear as aliases. Pause active transfers or wait for them to finish before switching.
+Select a saved key to switch without signing out. The check mark shows the active key. Use the pencil to edit the provider, endpoint, region, credentials, path and alias. Leave the secret blank to keep it when the provider and key ID are unchanged. The trash button removes a local profile after confirmation. Removing the active profile signs you out. Cloud credentials and stored objects are unaffected. Pause active transfers or wait for them to finish before switching.
 
 Run `npm run test:ak` for offline tests using simulated credentials and transfer jobs.
 

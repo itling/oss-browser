@@ -1,0 +1,13 @@
+<div class="modal-header">
+  <h4 class="modal-title">{{'auth.deleteKey'|translate}}</h4>
+</div>
+<div class="modal-body">
+  <p class="break"><strong>{{key.provider}} · {{key.label}}</strong> <span ng-if="key.desc">{{key.masked}}</span></p>
+  <p ng-if="key.location" class="break text-muted">{{key.location}}</p>
+  <p>{{'auth.deleteLocal'|translate}}</p>
+  <p ng-if="active" class="text-danger">{{'auth.deleteCurrent'|translate}}</p>
+</div>
+<div class="modal-footer">
+  <button type="button" autofocus class="btn btn-default" ng-click="$dismiss()">{{'cancel'|translate}}</button>
+  <button type="button" class="btn btn-danger" ng-click="$close()">{{'delete'|translate}}</button>
+</div>

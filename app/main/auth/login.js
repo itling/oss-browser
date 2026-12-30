@@ -9,10 +9,11 @@ angular.module('web').controller('loginCtrl', [
   'Const',
   'Dialog',
   'Toast',
-  'addingKey',
+  'keyEditor',
+  '$q',
   function(
       $scope,
-      _$rootScope,
+      $rootScope,
       $translate,
       Auth,
       AuthInfo,
@@ -21,7 +22,8 @@ angular.module('web').controller('loginCtrl', [
       Const,
       Dialog,
       Toast,
-      addingKey
+      keyEditor,
+      $q
   ) {
     var DEF_EP_TPL = 'http://{region}.aliyuncs.com';
 
@@ -30,14 +32,25 @@ angular.module('web').controller('loginCtrl', [
     var SHOW_REQUEST_PAY = Const.SHOW_REQUEST_PAY;
     var SHOW_SECURE = Const.SHOW_SECURE;
     const KEEP_ME_LOGGED_IN = Const.KEEP_ME_LOGGED_IN;
-    var KEY_AUTHTOKEN = 'key-authtoken';
+    var KEY_AUTHTOKEN = Const.KEY_AUTHTOKEN;
     var regions = angular.copy(Const.regions);
 
     var T = $translate.instant;
+    const inModal = !!keyEditor;
+    const original = keyEditor && keyEditor.entry;
+    const editing = !!original;
+    const originalId = editing && AuthInfo.identity(original);
+    let initialConfig;
+
+    function canReuseSecret() {
+      return editing && $scope.item.provider === (original.provider || 'oss') && $scope.item.id === original.id;
+    }
 
     angular.extend($scope, {
-      addingKey: addingKey,
-      gtab: addingKey ? 1 : parseInt(localStorage.getItem('gtag') || 1),
+      inModal,
+      editing,
+      canReuseSecret,
+      gtab: inModal ? 1 : parseInt(localStorage.getItem('gtag') || 1),
       flags: {
         remember: 'NO',
         showHis: 'NO',
@@ -56,9 +69,10 @@ angular.module('web').controller('loginCtrl', [
       isS3: AuthInfo.isS3,
       changeProvider: function(provider) {
         // Never carry an existing secret over to a different service.
+        const desc = $scope.item.desc;
         $scope.item = provider === 'oss'
-          ? { provider, eptpl: DEF_EP_TPL, eptplType: 'default' }
-          : { provider, region: 'us-east-1', pathStyle: provider !== 'aws' };
+          ? { provider, desc, eptpl: DEF_EP_TPL, eptplType: 'default' }
+          : { provider, desc, region: 'us-east-1', pathStyle: provider !== 'aws' };
       },
       hideTopNav: 1,
       reg_osspath: /^oss:\/\//,
@@ -77,10 +91,12 @@ angular.module('web').controller('loginCtrl', [
     });
 
     $scope.$watch('gtab', function(v) {
-      if (!addingKey) { localStorage.setItem('gtag', v); }
+      if (!inModal) { localStorage.setItem('gtag', v); }
     });
 
     function eptplChange(t) {
+      delete $scope.item.privateLink;
+      delete $scope.item.eptplcname;
       if (t == 'default') {
         $scope.item.eptpl = DEF_EP_TPL;
         $scope.item.cname = false;
@@ -89,6 +105,7 @@ angular.module('web').controller('loginCtrl', [
         $scope.item.eptpl = '';
       } else if (t == 'cname') {
         $scope.item.cname = true;
+        $scope.item.eptpl = '';
         $scope.item.eptplcname = '';
       } else if (t === "privateLink") {
         $scope.item.privateLink = "";
@@ -159,8 +176,12 @@ angular.module('web').controller('loginCtrl', [
     init();
 
     function init() {
-      if (addingKey) {
-        // A blank form must not load or modify the existing login preferences.
+      if (inModal) {
+        if (editing) {
+          useHis(original);
+          delete $scope.item.secret;
+          initialConfig = formData();
+        }
         $scope.$on('modal.closing', function(event) {
           if ($scope.flags.submitting) { event.preventDefault(); }
         });
@@ -230,7 +251,17 @@ angular.module('web').controller('loginCtrl', [
           message,
           function(b) {
             if (b) {
-              AuthInfo.removeFromHistories(AuthInfo.identity(h));
+              const uid = AuthInfo.identity(h);
+              AuthInfo.removeFromHistories(uid);
+              if ($scope.authTokenInfo && AuthInfo.identity($scope.authTokenInfo) === uid) {
+                $scope.item.authToken = '';
+                $scope.authTokenInfo = null;
+              }
+              if (AuthInfo.identity($scope.item) === uid) {
+                $scope.changeProvider($scope.item.provider);
+                delete $scope.item.desc;
+                $scope.flags.remember = 'NO';
+              }
               listHistories();
             }
           },
@@ -261,11 +292,9 @@ angular.module('web').controller('loginCtrl', [
       );
     }
 
-    function onSubmit(form1) {
-      if (!form1.$valid || $scope.flags.submitting) { return; }
-
+    function formData() {
       const data = angular.copy($scope.item);
-      const remember = $scope.flags.remember === 'YES';
+      if (!data.secret && canReuseSecret()) { data.secret = original.secret; }
 
       if (AuthInfo.isS3(data)) {
         data.endpoint = (data.endpoint || '').trim().replace(/\/+$/, '');
@@ -284,16 +313,49 @@ angular.module('web').controller('loginCtrl', [
       delete data.osspath_isdir;
       delete data.authToken;
       delete data.securityToken;
+      return data;
+    }
+
+    function submitEdit(data) {
+      const desc = data.desc || '';
+      const config = angular.copy(data);
+      config.desc = initialConfig.desc;
+      if (angular.equals(config, initialConfig)) {
+        return $q.resolve().then(function() {
+          AuthInfo.setAlias(originalId, desc);
+          if ($rootScope.currentAuthInfo && AuthInfo.identity($rootScope.currentAuthInfo) === originalId) {
+            $rootScope.currentAuthInfo.desc = desc;
+          }
+        });
+      }
+      // These fields are derived from the previous login or bucket.
+      delete data.bucket;
+      delete data.address;
+      if (data.id !== original.id || data.stoken !== original.stoken) {
+        delete data.expiration;
+        delete data.expirationStr;
+        delete data.privilege;
+      }
+      return Auth.editAccessKey(originalId, data);
+    }
+
+    function onSubmit(form1) {
+      if (!form1.$valid || $scope.flags.submitting) { return; }
+      const data = formData();
+      const remember = $scope.flags.remember === 'YES';
 
       $scope.flags.submitting = true;
-      if (!addingKey) { Toast.info(T('logining'), 1000); }
-      const request = addingKey ? Auth.switchAccessKey(data, true) : Auth.login(data, remember);
+      if (!inModal) { Toast.info(T('logining'), 1000); }
+      let request;
+      if (editing) { request = submitEdit(data); }
+      else if (inModal) { request = Auth.switchAccessKey(data, true); }
+      else { request = Auth.login(data, remember); }
 
       request.then(function() {
         $scope.flags.submitting = false;
-        if (addingKey) {
+        if (inModal) {
           $scope.$close();
-          Toast.success(T('auth.switched'), 1200);
+          Toast.success(T(editing ? 'auth.updated' : 'auth.switched'), 1200);
         } else {
           Toast.success(T('login.successfully'), 1000);
           $location.url('/');
@@ -301,7 +363,12 @@ angular.module('web').controller('loginCtrl', [
       }, function(err) {
         $scope.flags.submitting = false;
         const message = AuthInfo.isS3(data) ? err.code || err.message : err.code + ': ' + err.message;
-        Toast.error(addingKey ? Auth.switchError(err) : message);
+        if (editing && err.code !== 'TransfersActive') {
+          Toast.error(err.code === 'DuplicateKey' ? T('auth.duplicate') :
+            T('auth.editFailed') + (err.code ? ' (' + err.code + ')' : ''));
+        } else {
+          Toast.error(inModal ? Auth.switchError(err) : message);
+        }
       });
 
       return false;
