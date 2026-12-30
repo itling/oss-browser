@@ -14,7 +14,7 @@
     "build": "./node_modules/.bin/gulp build --custom=$custom",
     "rcedit": "cp tools/rcedit-x64.exe node_modules/rcedit/bin/rcedit.exe",
     "lint": "eslint --fix app",
-    "test:s3": "node tests/s3.js"
+    "test:s3": "node tests/s3.js && node tests/multipart.js"
   },
   "engines": {
     "node": "8.2.1"

@@ -24,6 +24,14 @@ angular.module('web').controller('s3FilesCtrl', [
       const parent = $scope.prefix.slice(0, -1);
       load($scope.prefix ? $scope.bucket : '', parent.slice(0, parent.lastIndexOf('/') + 1));
     };
+    const queue = client.uploads(Global.config_path);
+    $scope.jobs = queue.jobs;
+    $scope.queue = queue;
+    $scope.partCount = job => Math.ceil(job.size / job.partSize);
+    $scope.finishedParts = job => Object.keys(job.parts).length;
+    $scope.resume = job => execute(job.key, () => runJobs([job]), true);
+    $scope.resumeAll = () => execute('', () => runJobs(queue.jobs.slice()), true);
+    $scope.discard = job => confirm('s3.discard', 's3://' + job.bucket + '/' + job.key, () => queue.discard(job));
     $scope.upload = upload;
     $scope.download = download;
     $scope.remove = item => confirm('delete', item.name, () => client.remove($scope.bucket, item.key));
@@ -34,7 +42,16 @@ angular.module('web').controller('s3FilesCtrl', [
 
     function error(err) {
       if (!$scope.$$destroyed) {
-        $scope.error = T('s3.failed') + ' (' + (err.code || err.message) + ')';
+        if (err.code === 'Paused') {
+          Toast.info(T('s3.paused'));
+          return;
+        }
+        const messages = {
+          UploadExists: 's3.exists',
+          SourceChanged: 's3.changed',
+          NoSuchUpload: 's3.expired'
+        };
+        $scope.error = messages[err.code] ? T(messages[err.code]) : T('s3.failed') + ' (' + (err.code || err.message) + ')';
       }
     }
 
@@ -58,6 +75,7 @@ angular.module('web').controller('s3FilesCtrl', [
         templateUrl: 'main/s3/confirm.html',
         controller: ['$scope', function(scope) {
           scope.action = action;
+          scope.message = { upload: 's3.overwrite', delete: 's3.confirmDelete', 's3.discard': 's3.confirmDiscard' }[action];
           scope.file = file;
         }]
       }).result.then(() => execute(file, fn, true));
@@ -83,8 +101,19 @@ angular.module('web').controller('s3FilesCtrl', [
         Toast.success(T('s3.done'));
         if (reload) { return $scope.refresh(); }
       }, error).finally(function() {
+        $scope.activeJob = null;
         $rootScope.s3Busy = false;
       });
+    }
+
+    function runJobs(jobs) {
+      return jobs.reduce((promise, job) => promise.then(function() {
+        $scope.activeJob = job;
+        $scope.progressFile = job.key;
+        $scope.percent = job.size ? Math.floor(job.done * 100 / job.size) : 0;
+        lastUpdate = 0;
+        return queue.run(job, progress);
+      }), $q.resolve());
     }
 
     function upload() {
@@ -92,12 +121,7 @@ angular.module('web').controller('s3FilesCtrl', [
         if (!files || !files.length || $scope.$$destroyed) { return; }
         $scope.$evalAsync(function() {
           confirm('upload', files.map(f => path.basename(f)).join(', '), function() {
-            return files.reduce((promise, file) => promise.then(function() {
-              const name = path.basename(file);
-              $scope.progressFile = name;
-              $scope.percent = 0;
-              return client.upload($scope.bucket, $scope.prefix + name, file, progress);
-            }), $q.resolve());
+            return runJobs(queue.add($scope.bucket, $scope.prefix, files));
           });
         });
       });

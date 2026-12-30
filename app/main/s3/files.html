@@ -1,5 +1,37 @@
 <div ng-include="'main/_/top.html'"></div>
 <section class="s3-files">
+  <div class="s3-queue" ng-if="jobs.length">
+    <div class="s3-queue-title">
+      <strong><i class="fa fa-cloud-upload"></i> {{'s3.queue'|translate}} ({{jobs.length}})</strong>
+      <button class="btn btn-link btn-sm" ng-if="jobs.length>1 && !s3Busy" ng-disabled="loading"
+        ng-click="resumeAll()">{{'s3.resumeAll'|translate}}</button>
+    </div>
+    <div class="s3-job" ng-repeat="job in jobs track by $index">
+      <span class="truncate" title="{{job.file}} → s3://{{job.bucket}}/{{job.key}}">s3://{{job.bucket}}/{{job.key}}</span>
+      <small class="text-muted">{{job.size|sizeFormat}}</small>
+      <span class="s3-parts" ng-if="job.size>job.partSize">
+        {{'s3.parts'|translate}} {{finishedParts(job)}} / {{partCount(job)}}
+      </span>
+      <div class="progress">
+        <div class="progress-bar" ng-style="{width: (activeJob===job ? percent : (job.size ? job.done*100/job.size : 0)) + '%'}"></div>
+      </div>
+      <div class="s3-job-actions">
+        <span ng-if="activeJob===job" role="status">
+          <span ng-if="queue.active.finishing">{{'s3.completing'|translate}}</span>
+          <span ng-if="!queue.active.finishing">{{percent}}%</span>
+          <button class="btn btn-default btn-sm" ng-if="job.size>job.partSize && queue.active && !queue.active.finishing"
+            ng-disabled="queue.active.paused" ng-click="queue.pause()"><i class="fa fa-pause"></i> {{'s3.pause'|translate}}</button>
+        </span>
+        <span ng-if="activeJob!==job">
+          <button class="btn btn-primary btn-sm" ng-disabled="loading || s3Busy" ng-click="resume(job)">
+            <i class="fa fa-play"></i> {{'s3.resume'|translate}}
+          </button>
+          <button class="btn btn-link btn-sm s3-delete" ng-disabled="loading || s3Busy"
+            ng-click="discard(job)">{{'s3.discard'|translate}}</button>
+        </span>
+      </div>
+    </div>
+  </div>
   <fieldset ng-disabled="loading || s3Busy">
     <div class="s3-nav">
       <div class="btn-group">
@@ -29,7 +61,7 @@
     </div>
     <div class="s3-list">
       <div ng-if="error" class="alert alert-danger" role="alert">{{error}}</div>
-      <div ng-if="s3Busy" class="alert alert-info" role="status">
+      <div ng-if="s3Busy && !activeJob" class="alert alert-info" role="status">
         <i class="fa fa-spinner fa-spin"></i> {{progressFile}} · {{percent}}%
       </div>
       <table class="table table-hover table-condensed">

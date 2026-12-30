@@ -43,6 +43,10 @@ async function run() {
       assert.ok(req.headers.authorization.includes('/eu-central-1/s3/'));
       return res.end('<ListBucketResult><Contents><Key>demo</Key><Size>5</Size></Contents></ListBucketResult>');
     }
+    if (req.url.endsWith('/truncated')) {
+      res.writeHead(200, {'Content-Length': '100', 'Connection': 'close'});
+      return res.end('short');
+    }
     if (req.url === '/') return res.end('<ListAllMyBucketsResult><Buckets><Bucket><Name>example</Name></Bucket></Buckets></ListAllMyBucketsResult>');
     if (req.url.includes('prefix=bad')) {res.statusCode=403;return res.end('<Error><Code>AccessDenied</Code></Error>');}
     if (req.url.includes('list-type=2')) return res.end('<ListBucketResult><CommonPrefixes><Prefix>dir/a/</Prefix></CommonPrefixes><Contents><Key>dir/file.txt</Key><Size>5</Size></Contents><NextContinuationToken>a+b=</NextContinuationToken></ListBucketResult>');
@@ -71,6 +75,8 @@ async function run() {
       const file = path.join(dir,provider);
       await s.download('example','dir/file.txt',file);
       assert.strictEqual(fs.readFileSync(file,'utf8'),'hello');
+      await assert.rejects(s.download('example','truncated',file));
+      assert.strictEqual(fs.readFileSync(file, 'utf8'), 'hello');
       await s.upload('example','dir/file.txt',file);
       await s.remove('example','dir/file.txt');
       assert.strictEqual(requests.pop(),'/example/dir/file.txt');

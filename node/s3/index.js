@@ -10,6 +10,7 @@ const querystring = require('querystring');
 const aws4 = require('aws4');
 const xml = require('xml2js');
 const crypto = require('crypto');
+const Uploads = require('./uploads');
 
 const regionPattern = /^[a-z0-9][a-z0-9-]{0,62}$/;
 const bucketPattern = /^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/;
@@ -31,6 +32,8 @@ function parse(text) {
 
 class S3 {
   constructor(account) {
+    this.profile = JSON.stringify([account.provider, account.endpoint, account.region,
+      account.pathStyle, account.s3path, account.id]);
     this.region = account.region || 'us-east-1';
     if (!regionPattern.test(this.region)) throw fail('InvalidRegion');
     this.regions = new Map();
@@ -78,6 +81,14 @@ class S3 {
   async request(method, bucket, key, query, transfer, retry) {
     const headers = {};
     const upload = transfer && transfer.upload;
+    const control = transfer && transfer.control;
+    const payload = (transfer && transfer.xml) || '';
+    if (control && control.paused) throw fail('Paused');
+    if (method === 'POST') {
+      headers['Content-Length'] = Buffer.byteLength(payload);
+      headers['Content-Type'] = payload ? 'application/xml' : 'application/octet-stream';
+      headers['X-Amz-Content-Sha256'] = crypto.createHash('sha256').update(payload).digest('hex');
+    }
     if (method === 'PUT') {
       headers['Content-Length'] = upload ? transfer.size : 0;
       headers['Content-Type'] = 'application/octet-stream';
@@ -87,11 +98,19 @@ class S3 {
     const transport = options.protocol === 'https:' ? https : http;
     const response = await new Promise((resolve, reject) => {
       const req = transport.request(Object.assign({ rejectUnauthorized: true }, options), resolve);
-      req.setTimeout(transfer ? 120000 : 20000, () => req.destroy(fail('Timeout')));
+      req.setTimeout(method === 'POST' && payload ? 600000 : transfer ? 120000 : 20000,
+        () => req.destroy(fail('Timeout')));
       req.on('error', reject);
       if (upload) {
         let loaded = 0;
-        const stream = fs.createReadStream(upload);
+        const stream = fs.createReadStream(upload, transfer.range);
+        if (control) {
+          control.abort = () => {
+            stream.destroy();
+            req.abort();
+            reject(fail('Paused'));
+          };
+        }
         stream.on('error', err => req.destroy(err));
         stream.on('data', chunk => {
           loaded += chunk.length;
@@ -99,8 +118,9 @@ class S3 {
         });
         req.on('close', () => stream.destroy());
         stream.pipe(req);
-      } else req.end();
+      } else req.end(payload);
     });
+    if (control) control.abort = null;
     const status = response.statusCode;
     const region = response.headers['x-amz-bucket-region'];
     // Retry only against a derived AWS host. Never forward credentials to
@@ -122,15 +142,19 @@ class S3 {
         if (text.length > 16 * 1024 * 1024) response.destroy(fail('ResponseTooLarge'));
       });
       response.on('error', reject);
-      response.on('aborted', () => reject(fail('Interrupted')));
+      response.on('aborted', () => { if (!response.complete) reject(fail('Interrupted')); });
       response.on('end', () => resolve(text));
     });
-    if (!ok) {
+    if (!ok || method === 'POST') {
+      // CompleteMultipartUpload may send HTTP 200 before reporting an XML error.
+      const result = ok ? await parse(body.trim()) : null;
+      if (ok && !result.Error) return result;
       let error;
-      try { error = (await parse(body)).Error; } catch (e) { /* non-XML gateway response */ }
+      try { error = (result || await parse(body)).Error; } catch (e) { /* non-XML gateway response */ }
       throw fail(error && /^[a-zA-Z0-9_-]{1,80}$/.test(error.Code) ? error.Code : 'HTTP ' + status);
     }
     if (method === 'GET') return parse(body);
+    if (method === 'PUT') return response.headers.etag;
   }
 
   async list(bucket, prefix, token) {
@@ -163,11 +187,20 @@ class S3 {
     return { items, next: result.NextContinuationToken };
   }
 
+  uploads(directory) {
+    return new Uploads(this, directory, this.profile);
+  }
+
   upload(bucket, key, file, progress) {
     const stat = fs.statSync(file);
     if (!stat.isFile()) throw fail('NotAFile');
-    if (stat.size > 5 * 1024 * 1024 * 1024) throw fail('EntityTooLarge');
-    return this.request('PUT', bucket, key, {}, { upload: file, size: stat.size, progress });
+    if (stat.size <= Uploads.threshold) {
+      return this.request('PUT', bucket, key, {}, { upload: file, size: stat.size, progress });
+    }
+    const directory = require('path').join(require('os').homedir(), '.oss-browser-s3');
+    const queue = this.uploads(directory);
+    const job = queue.jobs.find(item => item.bucket === bucket && item.key === key && item.file === file);
+    return queue.run(job || queue.enqueue(bucket, key, file), progress);
   }
 
   download(bucket, key, file, progress) {
@@ -194,14 +227,18 @@ function saveResponse(response, transfer) {
       out.destroy();
     }
     response.on('error', stop);
-    response.on('aborted', () => stop(fail('Interrupted')));
+    // Electron 1.8 can report a closed socket after the HTTP parser finished
+    // but before the last buffered bytes have reached the file stream.
+    response.on('aborted', () => { if (!response.complete) stop(fail('Interrupted')); });
     out.on('error', stop);
     response.on('data', chunk => {
       loaded += chunk.length;
       if (transfer.progress) transfer.progress(loaded, total);
     });
     out.on('close', () => {
-      if (!error && Number.isFinite(total) && loaded !== total) error = fail('Interrupted');
+      if (!error && (out.bytesWritten !== loaded || (Number.isFinite(total) && loaded !== total))) {
+        error = fail('Interrupted');
+      }
       if (!error) {
         try { fs.renameSync(tmp, file); resolve(); return; } catch (err) { error = err; }
       }

@@ -55,7 +55,9 @@ Run `npm run test:ak` for offline tests using simulated credentials and transfer
 
 Choose **AWS S3**, **MinIO**, **RustFS**, or **Other S3 compatible** in the sign-in form or the account menu. AWS uses regional endpoints. For self-hosted servers enter the S3 API origin (for example `http://127.0.0.1:9000`), select the signing region, and keep path-style addressing enabled unless the server uses bucket subdomains. Prefer HTTPS. A session token is optional. Set `s3://bucket/prefix/` to open an authorized prefix without listing all buckets.
 
-The S3 view supports paginated browsing, filtering loaded names, multi-file uploads (single PUT up to 5 GiB per file), individual downloads and deletes, and presigned download links. Wait for transfers to finish before switching. The existing OSS view retains its original transfer queue and RAM features.
+The S3 view supports paginated browsing, filtering loaded names, multi-file uploads with resumable multipart transfers, individual downloads and deletes, and presigned download links. Pause an active multipart upload or wait for transfers to finish before switching. The existing OSS view retains its original transfer queue and RAM features.
+
+Files over 8 MiB use multipart uploads. Part size grows automatically for large files. Click **Pause** to interrupt an upload. After restarting, sign in with the same profile and choose **Resume** or **Resume all**. The client checks the remote parts before uploading missing data. Keep the source file unchanged and in its original location. **Cancel upload** aborts the unfinished upload on the server. Your account needs permission to list parts and abort uploads. Downloads and small uploads restart from the beginning.
 
 Run `npm run test:s3` to exercise the S3 client against a loopback test server without cloud credentials.
 
