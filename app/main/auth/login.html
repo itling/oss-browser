@@ -341,7 +341,7 @@
 
           <div
             class="form-group"
-            ng-if="item.osspath && item.eptpl.indexOf('{region}')!=-1"
+            ng-if="!isS3(item) && item.osspath && (item.eptplType=='default' || item.eptpl.indexOf('{region}')!=-1)"
           >
             <label for="input4" class="col-sm-4 control-label">
               <!-- <span class="red">*</span> -->
@@ -352,11 +352,29 @@
               <select
                 required
                 ng-model="item.region"
+                ng-change="regionLookup.manual()"
                 class="form-control"
                 id="input4"
+                aria-describedby="region-status"
                 placeholder="{{'auth.region.placeholder'|translate}}"
-                ng-options="rg.id as ('region.'+rg.id|translate) for rg in regions"
-              ></select>
+                ng-options="rg.id as (rg.raw ? rg.id : ('region.'+rg.id|translate)) for rg in regions"
+              >
+                <option value="">{{'auth.chooseRegion'|translate}}</option>
+              </select>
+              <div id="region-status" aria-live="polite" ng-if="item.eptplType=='default'">
+                <small class="text-muted" ng-if="regionLookup.status=='waiting'">{{'auth.regionWaiting'|translate}}</small>
+                <small class="text-muted" ng-if="regionLookup.status=='loading'">
+                  <i class="fa fa-spinner fa-spin" aria-hidden="true"></i> {{'auth.regionLoading'|translate}}
+                </small>
+                <small class="text-success" ng-if="regionLookup.status=='detected'">
+                  <i class="fa fa-check" aria-hidden="true"></i> {{'auth.regionDetected'|translate}}
+                </small>
+                <small class="text-warning" ng-if="regionLookup.status=='failed'">{{'auth.regionManual'|translate}}</small>
+                <button type="button" class="btn btn-link btn-xs" ng-click="regionLookup.retry()"
+                  ng-if="regionLookup.status=='failed' || (!regionLookup.status && item.region)">
+                  {{'auth.regionRetry'|translate}}
+                </button>
+              </div>
             </div>
           </div>
 

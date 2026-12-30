@@ -107,6 +107,12 @@ module.exports = {
   requestPay: "request payer",
   "requestpay.popup.msg":
     "If your authorized bucket opens the request payer mode and you are not the owner of the bucket, you should check the 'Request Payer Mode'. The amount of traffic, requests, etc. that you generate when you visit the bucket will be paid by you. For details, please refer to the help documentation.",
+  "auth.chooseRegion": "Select a region",
+  "auth.regionWaiting": "Enter credentials to detect the region.",
+  "auth.regionLoading": "Detecting region. You can also select it manually.",
+  "auth.regionDetected": "Region detected. You can change it manually.",
+  "auth.regionManual": "Could not detect the region. Select it manually.",
+  "auth.regionRetry": "Detect again",
   "auth.region.placeholder": "Optional",
   "auth.description": "Alias",
   "auth.description.placeholder": "Optional, up to 30 characters",

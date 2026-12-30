@@ -104,6 +104,12 @@ module.exports = {
   requestPay: "请求者付费模式",
   "requestpay.popup.msg":
     "如您获得授权的Bucket开启了请求付费者模式，且您不是该Bucket的拥有者，则需勾选`请求付费者模式`,其中，您访问该Bucket产生的流量、请求次数等费用, 将由您支付，详情参考帮助文档",
+  "auth.chooseRegion": "请选择区域",
+  "auth.regionWaiting": "填好访问凭据后将自动识别区域。",
+  "auth.regionLoading": "正在识别区域，也可手动选择。",
+  "auth.regionDetected": "已自动识别，可手动修改。",
+  "auth.regionManual": "无法自动识别，请手动选择区域。",
+  "auth.regionRetry": "重新识别",
   "auth.region.placeholder": "可选",
   "auth.description": "别名",
   "auth.description.placeholder": "选填，最多 30 个字符",

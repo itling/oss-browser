@@ -106,6 +106,12 @@ module.exports = {
   requestPay: "request payer",
   "requestpay.popup.msg":
     "あなたの許可されたバケットが要求支払人モードを開き、あなたがそのバケットの所有者ではない場合、あなたは「要求支払人モード」をチェックするべきです。 あなたがバケツを訪れたときにあなたが生み出すトラフィックやリクエストなどの量はあなたによって支払われるでしょう。詳細については、ヘルプドキュメントを参照してください",
+  "auth.chooseRegion": "リージョンを選択",
+  "auth.regionWaiting": "認証情報を入力するとリージョンを自動検出します。",
+  "auth.regionLoading": "検出中です。手動でも選択できます。",
+  "auth.regionDetected": "自動検出しました。手動で変更できます。",
+  "auth.regionManual": "自動検出できません。手動で選択してください。",
+  "auth.regionRetry": "再検出",
   "auth.region.placeholder": "オプション",
   "auth.description": "別名",
   "auth.description.placeholder": "任意、最大 30 文字",

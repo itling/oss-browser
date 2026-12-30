@@ -53,6 +53,12 @@ Select a saved key to switch without signing out. The check mark shows the activ
 
 Run `npm run test:ak` for offline tests using simulated credentials and transfer jobs.
 
+## OSS region detection
+
+With the default Alibaba Cloud public endpoint, enter your credentials and an OSS path such as `oss://example-bucket/images/`. The client calls `GetBucketLocation` over HTTPS and selects the region. Changing the bucket triggers detection. Changing only the folder preserves the selected region. Successful results are cached in memory for one hour.
+
+Saved and manually selected regions are preserved. Choose **Detect again** to refresh or select the region yourself if the account lacks `oss:GetBucketLocation`. Custom endpoints, CNAME, PrivateLink and S3 profiles do not trigger this lookup.
+
 ## S3 connections in this fork
 
 Choose **AWS S3**, **MinIO**, **RustFS**, or **Other S3 compatible** in the sign-in form or the account menu. AWS uses regional endpoints. For self-hosted servers enter the S3 API origin (for example `http://127.0.0.1:9000`), select the signing region, and keep path-style addressing enabled unless the server uses bucket subdomains. Prefer HTTPS. A session token is optional. Set `s3://bucket/prefix/` to open an authorized prefix without listing all buckets.

@@ -60,6 +60,14 @@ Windows7 above, Linux and Mac,不建议使用 windows XP 平台和 windows Serve
 
 如有上传或下载任务，请先暂停或等待完成。新密钥验证失败时，当前账号、目录和已选文件保持不变。
 
+#### 预设 OSS 路径自动识别区域
+
+在「阿里云 OSS」的「默认（公共云）」模式下，填写凭据和预设路径，例如 `oss://example-bucket/images/`。客户端会通过 HTTPS 调用 `GetBucketLocation` 并选中区域。登录、添加、复制和编辑配置都支持此功能。RAM 用户查询目标桶需要 [oss:GetBucketLocation 权限](https://help.aliyun.com/zh/oss/developer-reference/query-the-regions-of-buckets)。
+
+- 更换 Bucket 时重新识别，仅更改目录时保留原区域。查询成功后，客户端在内存中缓存该桶的区域一小时。
+- 打开已有配置时保留原区域。可以手动修改，或点击「重新识别」。若凭据权限不足或网络不可用，请手动选择。
+- 自定义 Endpoint、CNAME、私网连接和 S3 配置不会触发公共云查询。
+
 #### 一把 AccessKey 保存多份配置
 
 点击账号右侧的「复制配置」，填写新别名，根据需要修改预设路径，再点「保存并切换」。存储类型和 AccessKey ID 不变时，Secret 留空即可沿用原值。也可以用「添加 AccessKey」手动输入同一把密钥。即使路径相同，也能分别保存和切换。

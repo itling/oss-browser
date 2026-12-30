@@ -10,6 +10,7 @@ angular.module('web').controller('loginCtrl', [
   'Dialog',
   'Toast',
   'keyEditor',
+  'ossRegion',
   '$q',
   function(
       $scope,
@@ -23,6 +24,7 @@ angular.module('web').controller('loginCtrl', [
       Dialog,
       Toast,
       keyEditor,
+      ossRegion,
       $q
   ) {
     var DEF_EP_TPL = 'http://{region}.aliyuncs.com';
@@ -176,6 +178,7 @@ angular.module('web').controller('loginCtrl', [
     }
 
     init();
+    ossRegion.bind($scope, formData);
 
     function init() {
       if (inModal) {
