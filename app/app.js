@@ -44,7 +44,19 @@ angular
       '$rootScope',
       '$translate',
       'Toast',
-      function($rootScope, $translate, Toast) {
+      '$state',
+      'AuthInfo',
+      function($rootScope, $translate, Toast, $state, AuthInfo) {
+        // A fresh profile should reach sign-in without an OSS request.
+        $rootScope.$on('$stateChangeStart', function(event, target) {
+          if (target.name !== 'files') { return; }
+          const session = AuthInfo.get();
+          if (!session.id || !session.secret) {
+            event.preventDefault();
+            $state.go('login');
+          }
+        });
+
         $rootScope.openURL = function(url) {
           openExternal(url);
         };
