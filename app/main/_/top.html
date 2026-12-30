@@ -24,14 +24,14 @@
     </ul>
 
     <ul class="nav navbar-nav navbar-right" style="margin-right: 10px;">
-      <li ng-if="authInfo.id.indexOf('STS.')!=0">
+      <li ng-if="!authInfo.s3 && authInfo.id.indexOf('STS.')!=0">
         <a href="" ng-click="showUserList()"
           ><i class="fa fa-users"></i>
           {{'users'|translate}}
           <!-- user -->
         </a>
       </li>
-      <li ng-if="authInfo.id.indexOf('STS.')!=0">
+      <li ng-if="!authInfo.s3 && authInfo.id.indexOf('STS.')!=0">
         <a href="" ng-click="showFavList()"
           ><i class="fa fa-star"></i>
           {{'bookmarks'|translate}}
@@ -67,7 +67,7 @@
           title="{{'auth.switch'|translate}} · {{authInfo.label}}"
         >
           <i class="fa fa-user" aria-hidden="true"></i>
-          <span class="truncate">{{authInfo.label}}</span>
+          <span class="truncate"><span ng-if="authInfo.s3">{{authInfo.provider}} · </span>{{authInfo.label}}</span>
           <span ng-if="authInfo.expiration"
             uib-tooltip="{{'auth.authToken.info.validUntil'|translate:{expiration:authInfo.expirationStr} }}"
             tooltip-placement="bottom" tooltip-append-to-body="true">
@@ -78,11 +78,12 @@
         <div class="dropdown-menu dropdown-menu-right" uib-dropdown-menu>
           <div class="dropdown-header">{{'auth.switch'|translate}}</div>
           <div class="ak-list">
-            <div class="ak-row" ng-repeat="key in keys track by key.id">
+            <div class="ak-row" ng-repeat="key in keys track by key.uid">
               <button type="button" class="ak-select" ng-click="switchKey(key)"
-                ng-disabled="key.id === authInfo.id" title="{{key.label}}">
-                <i class="fa fa-check" ng-class="{invisible: key.id !== authInfo.id}" aria-hidden="true"></i>
-                <span class="sr-only" ng-if="key.id === authInfo.id">{{'auth.current'|translate}}</span>
+                ng-disabled="key.uid === authInfo.uid" title="{{key.label}} {{key.location}}">
+                <i class="fa fa-check" ng-class="{invisible: key.uid !== authInfo.uid}" aria-hidden="true"></i>
+                <span class="sr-only" ng-if="key.uid === authInfo.uid">{{'auth.current'|translate}}</span>
+                <span class="ak-provider">{{key.provider}}</span>
                 <span class="truncate">{{key.label}}</span>
                 <small ng-if="key.desc">{{key.masked}}</small>
               </button>

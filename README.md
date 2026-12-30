@@ -51,6 +51,14 @@ Select a saved key to switch without signing out. The check mark shows the activ
 
 Run `npm run test:ak` for offline tests using simulated credentials and transfer jobs.
 
+## S3 connections in this fork
+
+Choose **AWS S3**, **MinIO**, **RustFS**, or **Other S3 compatible** in the sign-in form or the account menu. AWS uses regional endpoints. For self-hosted servers enter the S3 API origin (for example `http://127.0.0.1:9000`), select the signing region, and keep path-style addressing enabled unless the server uses bucket subdomains. Prefer HTTPS. A session token is optional. Set `s3://bucket/prefix/` to open an authorized prefix without listing all buckets.
+
+The S3 view supports paginated browsing, filtering loaded names, multi-file uploads (single PUT up to 5 GiB per file), individual downloads and deletes, and presigned download links. Wait for transfers to finish before switching. The existing OSS view retains its original transfer queue and RAM features.
+
+Run `npm run test:s3` to exercise the S3 client against a loopback test server without cloud credentials.
+
 ## Debugging
 
 If you encounter any problems during using ossbrowser, you can switch to the debugging mode and observe the console panel. To switch to the debugging mode, click the icon in the upper left corner (see Figure 1 below) ten times. Note that in post-1.8.0 versions you can also open debug mode in settings page ((see Figure 2 below).

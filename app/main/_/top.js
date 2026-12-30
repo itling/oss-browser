@@ -72,7 +72,16 @@ angular.module('web').controller('topCtrl', [
         const id = key.id || '';
         const masked = '••••' + (id.length > 4 ? id.slice(-4) : '');
 
-        return { id, desc: key.desc || '', masked, label: key.desc || masked };
+        return {
+          id,
+          uid: AuthInfo.identity(key),
+          provider: AuthInfo.providerName(key),
+          s3: AuthInfo.isS3(key),
+          desc: key.desc || '',
+          masked,
+          label: key.desc || masked,
+          location: [key.endpoint || (AuthInfo.isS3(key) ? key.region : ''), key.s3path].join(' ').trim()
+        };
       }
 
       $scope.authInfo = summary(current);
@@ -80,8 +89,8 @@ angular.module('web').controller('topCtrl', [
         $scope.authInfo.expiration = current.expiration;
         $scope.authInfo.expirationStr = moment(new Date(current.expiration)).format('YYYY-MM-DD HH:mm:ss');
       }
-      $scope.keys = [$scope.authInfo].concat(history.filter(key => key.id !== current.id).map(summary));
-      $scope.canRemember = current.id && !current.expiration && !history.some(key => key.id === current.id);
+      $scope.keys = [$scope.authInfo].concat(history.filter(key => AuthInfo.identity(key) !== $scope.authInfo.uid).map(summary));
+      $scope.canRemember = current.id && !current.expiration && !history.some(key => AuthInfo.identity(key) === $scope.authInfo.uid);
     }
 
     function rememberCurrent() {
@@ -96,9 +105,9 @@ angular.module('web').controller('topCtrl', [
     }
 
     function switchKey(key) {
-      if ($scope.switching || key.id === $scope.authInfo.id) { return; }
+      if ($scope.switching || key.uid === $scope.authInfo.uid) { return; }
 
-      const target = AuthInfo.listHistories().find(item => item.id === key.id);
+      const target = AuthInfo.listHistories().find(item => AuthInfo.identity(item) === key.uid);
 
       if (!target) { refreshKeys(); return; }
       $scope.switching = true;
@@ -129,12 +138,12 @@ angular.module('web').controller('topCtrl', [
         }]
       }).result.then(function(alias) {
         try {
-          AuthInfo.setAlias(key.id, alias || '');
+          AuthInfo.setAlias(key.uid, alias || '');
         } catch (err) {
           Toast.error(T('auth.saveFailed'));
         }
         refreshKeys();
-        if ($rootScope.currentAuthInfo && $rootScope.currentAuthInfo.id === key.id) {
+        if ($rootScope.currentAuthInfo && AuthInfo.identity($rootScope.currentAuthInfo) === key.uid) {
           $rootScope.currentAuthInfo.desc = $scope.authInfo.desc;
         }
       });
@@ -168,6 +177,7 @@ angular.module('web').controller('topCtrl', [
     };
 
     function logout() {
+      if ($rootScope.s3Busy) { Toast.warn(T('s3.busy')); return; }
       if ($scope.switching) { return; }
       var title = T('logout');
       var message = T('logout.message');

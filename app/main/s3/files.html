@@ -1,0 +1,64 @@
+<div ng-include="'main/_/top.html'"></div>
+<section class="s3-files">
+  <fieldset ng-disabled="loading || s3Busy">
+    <div class="s3-nav">
+      <div class="btn-group">
+        <button type="button" class="btn btn-default btn-sm" ng-click="home()" title="{{'home'|translate}}"><i class="fa fa-home"></i></button>
+        <button type="button" class="btn btn-default btn-sm" ng-click="up()" ng-disabled="atHome" title="{{'goUp'|translate}}"><i class="fa fa-arrow-up"></i></button>
+        <button type="button" class="btn btn-default btn-sm" ng-click="refresh()" title="{{'refresh'|translate}}"><i class="fa fa-refresh" ng-class="{'fa-spin':loading}"></i></button>
+      </div>
+      <div class="s3-address" dir="ltr">s3://{{bucket}}{{bucket ? '/' : ''}}{{prefix}}</div>
+      <span class="s3-service truncate" title="{{endpoint}}">{{provider}} · {{endpoint}}</span>
+    </div>
+    <div class="s3-tools">
+      <button type="button" class="btn btn-default btn-sm" ng-if="bucket" ng-click="upload()">
+        <i class="fa fa-upload text-info"></i> {{'upload'|translate}}
+      </button>
+      <label ng-if="bucket">{{'s3.expiry'|translate}}
+        <select class="form-control input-sm" ng-model="options.expiry">
+          <option value="900">15 min</option>
+          <option value="3600">1 h</option>
+          <option value="86400">24 h</option>
+        </select>
+      </label>
+      <strong ng-if="!bucket">Buckets</strong>
+      <div class="input-group input-group-sm">
+        <input type="search" class="form-control" ng-model="search" placeholder="{{'s3.filter'|translate}}">
+        <span class="input-group-addon"><i class="fa fa-search"></i> {{visible.length}}</span>
+      </div>
+    </div>
+    <div class="s3-list">
+      <div ng-if="error" class="alert alert-danger" role="alert">{{error}}</div>
+      <div ng-if="s3Busy" class="alert alert-info" role="status">
+        <i class="fa fa-spinner fa-spin"></i> {{progressFile}} · {{percent}}%
+      </div>
+      <table class="table table-hover table-condensed">
+        <thead><tr>
+          <th>{{'name'|translate}}</th><th ng-if="bucket">{{'size'|translate}}</th>
+          <th>{{(bucket ? 's3.modified' : 's3.created')|translate}}</th>
+          <th ng-if="bucket">{{'actions'|translate}}</th>
+        </tr></thead>
+        <tbody>
+          <tr ng-repeat="item in items | filter:{name:search} as visible">
+            <td>
+              <button type="button" class="btn btn-link btn-sm" ng-if="item.folder || item.bucket" ng-click="enter(item)"><i class="fa text-warning" ng-class="item.bucket ? 'fa-database' : 'fa-folder'"></i> {{item.name}}</button>
+              <span ng-if="!item.folder && !item.bucket"><i class="fa fa-file-o text-muted"></i> {{item.name}}</span>
+            </td>
+            <td ng-if="bucket"><span ng-if="!item.folder">{{item.size|sizeFormat}}</span></td>
+            <td>{{item.date|date:'yyyy-MM-dd HH:mm:ss'}}</td>
+            <td ng-if="bucket">
+              <div ng-if="!item.folder">
+                <button type="button" class="btn btn-sm btn-link" ng-click="download(item)"><i class="fa fa-download"></i> {{'download'|translate}}</button>
+                <button type="button" class="btn btn-sm btn-link" ng-click="copyLink(item)"><i class="fa fa-link"></i> {{'s3.copy'|translate}}</button>
+                <button type="button" class="btn btn-sm btn-link s3-delete" ng-click="remove(item)">{{'delete'|translate}}</button>
+              </div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+      <p ng-if="!visible.length && !loading && !error" class="text-muted text-center">{{'s3.empty'|translate}}</p>
+      <p ng-if="loading" class="text-center">{{'loading'|translate}}</p>
+      <div class="text-center" ng-if="next"><button type="button" class="btn btn-default" ng-click="more()">{{'s3.more'|translate}}</button></div>
+    </div>
+  </fieldset>
+</section>

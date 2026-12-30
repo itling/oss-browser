@@ -65,6 +65,35 @@
           ng-submit="onSubmit(form1)"
         >
           <div class="form-group">
+            <label for="provider" class="col-sm-4 control-label">{{'s3.provider'|translate}}</label>
+            <div class="col-sm-8">
+              <select id="provider" class="form-control" ng-model="item.provider" ng-change="changeProvider(item.provider)">
+                <option value="oss">{{'s3.oss'|translate}}</option>
+                <option value="aws">AWS S3</option>
+                <option value="minio">MinIO</option>
+                <option value="rustfs">RustFS</option>
+                <option value="s3">{{'s3.other'|translate}}</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-group" ng-if="isS3(item) && item.provider!='aws'">
+            <label class="col-sm-4 control-label" for="s3-endpoint"><span class="red">*</span> Endpoint</label>
+            <div class="col-sm-8">
+              <input required class="form-control" id="s3-endpoint" ng-model="item.endpoint"
+                ng-pattern="/^https?:\/\/[^\s/?#@]+\/?$/" placeholder="https://storage.example.com:9000">
+              <div class="checkbox">
+                <label><input type="checkbox" ng-model="item.pathStyle"> {{'s3.pathStyle'|translate}}</label>
+              </div>
+              <small class="text-warning" ng-if="item.endpoint.indexOf('http:')===0">{{'s3.http'|translate}}</small>
+            </div>
+          </div>
+          <div class="form-group" ng-if="isS3(item)">
+            <label class="col-sm-4 control-label" for="s3-region"><span class="red">*</span> Region</label>
+            <div class="col-sm-8">
+              <input required class="form-control" id="s3-region" ng-model="item.region" ng-pattern="/^[a-z0-9-]+$/" placeholder="us-east-1">
+            </div>
+          </div>
+          <div class="form-group" ng-if="!isS3(item)">
             <label for="endpoint" class="col-sm-4 control-label"
               ><span class="red">*</span> Endpoint:
               <span
@@ -210,7 +239,7 @@
           </div>
 
           <div
-            ng-if="item.id.indexOf('STS.')==0"
+            ng-if="!isS3(item) && item.id.indexOf('STS.')==0"
             class="form-group has-feedback"
             ng-class="{'has-error': !form1.stoken.$valid }"
           >
@@ -230,7 +259,21 @@
             </div>
           </div>
 
+          <div ng-if="isS3(item)" class="form-group">
+            <label for="s3-token" class="col-sm-4 control-label">Session Token</label>
+            <div class="col-sm-8">
+              <input class="form-control" id="s3-token" type="password" ng-model="item.stoken" placeholder="{{'optional'|translate}}">
+            </div>
+          </div>
+          <div ng-if="isS3(item)" class="form-group">
+            <label for="s3-path" class="col-sm-4 control-label">{{'s3.path'|translate}}</label>
+            <div class="col-sm-8">
+              <input class="form-control" id="s3-path" ng-model="item.s3path" ng-pattern="/^s3:\/\/[^/]+(\/.*)?$/" placeholder="s3://bucket/prefix/">
+              <small class="text-muted">{{'s3.pathHint'|translate}}</small>
+            </div>
+          </div>
           <div
+            ng-if="!isS3(item)"
             class="form-group"
             ng-class="{'has-error': !form1.osspath.$valid }"
           >
@@ -494,14 +537,14 @@
       <tr>
         <th>-</th>
         <th>ID</th>
-        <th>Secret</th>
+        <th>{{'s3.provider'|translate}}</th>
         <th>{{'auth.description'|translate}}</th>
         <th>{{'actions'|translate}}</th>
       </tr>
       <tr ng-repeat="h in his">
         <td>{{$index+1}}</td>
         <td>{{h.id}}</td>
-        <td>{{h.secret|hideSecret}}</td>
+        <td>{{providerName(h)}} {{h.endpoint}}</td>
         <td>{{h.desc}}</td>
         <td>
           <a href="" ng-click="useHis(h)">{{'use'|translate}}</a> |

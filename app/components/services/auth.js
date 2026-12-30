@@ -18,6 +18,7 @@ angular.module('web').factory('Auth', [
       endpointType: endpointType,
       switchAccessKey: switchAccessKey,
       switchError: function(err) {
+        if ($rootScope.s3Busy) { return T('s3.busy'); }
         if (err && err.code === 'TransfersActive') { return T('auth.transfersActive'); }
         return T('auth.switchFailed') + (err && err.code ? ' (' + err.code + ')' : '');
       },
@@ -50,6 +51,12 @@ angular.module('web').factory('Auth', [
       const candidate = angular.copy(data);
 
       return $q(function(resolve, reject) {
+        if (AuthInfo.isS3(candidate)) {
+          const S3 = require('./node/s3');
+          const client = new S3(candidate);
+          client.list(client.bucket, client.prefix).then(() => resolve(candidate), reject);
+          return;
+        }
         if (!candidate.osspath) { delete candidate.region; }
         if (candidate.id.indexOf('STS.') !== 0) { delete candidate.stoken; }
         candidate.eptplType = endpointType(candidate);
@@ -119,18 +126,18 @@ angular.module('web').factory('Auth', [
     }
 
     function transfersActive() {
-      return ossUploadManager.isBusy() || ossDownloadManager.isBusy();
+      return $rootScope.s3Busy || ossUploadManager.isBusy() || ossDownloadManager.isBusy();
     }
 
     function switchAccessKey(data, remember) {
       if (switching) { return $q.reject({ code: 'SwitchPending' }); }
       if (transfersActive()) { return $q.reject({ code: 'TransfersActive' }); }
 
-      const currentId = AuthInfo.get().id;
+      const currentId = AuthInfo.identity(AuthInfo.get());
 
       switching = true;
       return validate(data).then(function(candidate) {
-        if (AuthInfo.get().id !== currentId) { return $q.reject({ code: 'SessionChanged' }); }
+        if (AuthInfo.identity(AuthInfo.get()) !== currentId) { return $q.reject({ code: 'SessionChanged' }); }
         if (transfersActive()) { return $q.reject({ code: 'TransfersActive' }); }
 
         return replaceSession(candidate, remember);

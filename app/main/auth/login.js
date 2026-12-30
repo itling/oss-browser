@@ -46,11 +46,20 @@ angular.module('web').controller('loginCtrl', [
         keepLoggedIn: 'YES'
       },
       item: {
+        provider: 'oss',
         eptpl: DEF_EP_TPL,
         eptplType: 'default',
         osspath_isdir: false
       },
 
+      providerName: AuthInfo.providerName,
+      isS3: AuthInfo.isS3,
+      changeProvider: function(provider) {
+        // Never carry an existing secret over to a different service.
+        $scope.item = provider === 'oss'
+          ? { provider, eptpl: DEF_EP_TPL, eptplType: 'default' }
+          : { provider, region: 'us-east-1', pathStyle: provider !== 'aws' };
+      },
       hideTopNav: 1,
       reg_osspath: /^oss:\/\//,
       regions: regions,
@@ -205,6 +214,8 @@ angular.module('web').controller('loginCtrl', [
 
     function useHis(h) {
       $scope.item = angular.copy(h);
+      $scope.item.provider = h.provider || 'oss';
+      if (AuthInfo.isS3(h)) { return; }
       $scope.item.eptplType = Auth.endpointType(h);
       $scope.flags.secure = h.secure || (/^http:/.test(h.eptpl) ? 'NO' : 'YES');
       $scope.flags.requestpaystatus = h.requestpaystatus || 'NO';
@@ -219,7 +230,7 @@ angular.module('web').controller('loginCtrl', [
           message,
           function(b) {
             if (b) {
-              AuthInfo.removeFromHistories(h.id);
+              AuthInfo.removeFromHistories(AuthInfo.identity(h));
               listHistories();
             }
           },
@@ -256,12 +267,18 @@ angular.module('web').controller('loginCtrl', [
       const data = angular.copy($scope.item);
       const remember = $scope.flags.remember === 'YES';
 
-      data.osspath = data.osspath || '';
-      if (data.osspath && !data.osspath.endsWith('/')) { data.osspath += '/'; }
-      data.requestpaystatus = $scope.flags.requestpaystatus;
-      data.secure = $scope.flags.secure;
-      if (data.eptplType === 'default') {
-        data.eptpl = DEF_EP_TPL.replace(/^http/, data.secure === 'YES' ? 'https' : 'http');
+      if (AuthInfo.isS3(data)) {
+        data.endpoint = (data.endpoint || '').trim().replace(/\/+$/, '');
+        data.s3path = (data.s3path || '').trim();
+        if (data.s3path && !data.s3path.endsWith('/')) { data.s3path += '/'; }
+      } else {
+        data.osspath = data.osspath || '';
+        if (data.osspath && !data.osspath.endsWith('/')) { data.osspath += '/'; }
+        data.requestpaystatus = $scope.flags.requestpaystatus;
+        data.secure = $scope.flags.secure;
+        if (data.eptplType === 'default') {
+          data.eptpl = DEF_EP_TPL.replace(/^http/, data.secure === 'YES' ? 'https' : 'http');
+        }
       }
       if (data.secret) { data.secret = data.secret.trim(); }
       delete data.osspath_isdir;
@@ -283,7 +300,8 @@ angular.module('web').controller('loginCtrl', [
         }
       }, function(err) {
         $scope.flags.submitting = false;
-        Toast.error(addingKey ? Auth.switchError(err) : err.code + ':' + err.message);
+        const message = AuthInfo.isS3(data) ? err.code || err.message : err.code + ': ' + err.message;
+        Toast.error(addingKey ? Auth.switchError(err) : message);
       });
 
       return false;

@@ -1,0 +1,36 @@
+.s3-nav, .s3-tools {
+  display: flex;
+  align-items: center;
+  padding: 6px 10px;
+  border-bottom: 1px solid #ddd;
+}
+.s3-address {
+  flex: 1;
+  margin: 0 12px;
+  font-weight: 600;
+  word-break: break-all;
+  max-height: 40px;
+  overflow: auto;
+  user-select: text;
+}
+.s3-service { color: #536677; max-width: 33%; }
+.s3-tools label { margin: 0 0 0 16px; font-weight: normal; }
+.s3-tools select { display: inline-block; width: auto; }
+.s3-tools .input-group { width: 280px; margin-left: auto; }
+.s3-list { overflow: auto; height: calc(100vh - 150px); }
+.s3-list thead { background: #f7f7f7; }
+.s3-list .table > tbody > tr > td, .s3-list .table th {
+  vertical-align: middle;
+  white-space: nowrap;
+  padding: 6px 12px;
+}
+.s3-list .table > tbody > tr > td:first-child, .s3-list .table td:first-child button {
+  width: 100%;
+  text-align: left;
+  white-space: normal;
+  word-break: break-all;
+}
+.s3-list .btn-link { padding: 2px 6px; font-size: 14px; }
+.s3-list td:first-child .btn-link { padding-left: 0; }
+.s3-list .s3-delete { color: #b03c35; }
+.s3-list td:first-child span, .s3-list td:first-child button.btn-link { white-space: pre-wrap; }

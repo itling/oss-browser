@@ -138,6 +138,18 @@ async function run() {
   assert.strictEqual(AuthInfo.listHistories().length, 3);
   assert.notStrictEqual(AuthInfo.getRemember().id, 'unsaved');
 
+  const minio = { ...first, provider: 'minio', endpoint: 'http://localhost:9000', desc: 'local' };
+  const rustfs = { ...minio, provider: 'rustfs', desc: 'backup' };
+  const remote = { ...minio, endpoint: 'https://storage.example.com' };
+  [minio, rustfs, remote].forEach(AuthInfo.addToHistories);
+  assert.strictEqual(AuthInfo.listHistories().length, 6);
+  AuthInfo.setAlias(AuthInfo.identity(minio), 'renamed');
+  assert.strictEqual(AuthInfo.listHistories()[2].desc, 'renamed');
+  assert.strictEqual(AuthInfo.listHistories()[1].desc, 'backup');
+  AuthInfo.removeFromHistories(AuthInfo.identity(remote));
+  assert.strictEqual(AuthInfo.listHistories().length, 5);
+  assert.ok(AuthInfo.listHistories().find(v => v.id === first.id && !v.provider));
+
   const previousHistory = localStorage.getItem(Const.AUTH_HIS);
   deps.Cipher.cipher = () => { throw new Error('cipher unavailable'); };
   assert.throws(() => AuthInfo.addToHistories(AuthInfo.get()), /cipher unavailable/);

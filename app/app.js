@@ -18,8 +18,12 @@ angular
         $stateProvider
             .state('files', {
               url: '/',
-              templateUrl: 'main/files/files.html',
-              controller: 'filesCtrl'
+              templateProvider: ['AuthInfo', '$templateCache', function(auth, cache) {
+                return cache.get(auth.isS3(auth.get()) ? 'main/s3/files.html' : 'main/files/files.html');
+              }],
+              controllerProvider: ['AuthInfo', function(auth) {
+                return auth.isS3(auth.get()) ? 's3FilesCtrl' : 'filesCtrl';
+              }]
             })
             .state('login', {
               url: '/login',

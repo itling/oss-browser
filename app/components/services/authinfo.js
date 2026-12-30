@@ -7,7 +7,19 @@ angular.module('web').factory('AuthInfo', [
     var AUTH_HIS = Const.AUTH_HIS;
     var AUTH_KEEP = Const.AUTH_KEEP;
 
+    // Existing OSS records have no provider. A self-hosted service may reuse
+    // the same key ID on several independent installations.
+    function identity(item) {
+      if (!item.provider || item.provider === 'oss') { return item.id; }
+      return JSON.stringify([item.provider, item.endpoint, item.region, item.s3path, item.id]);
+    }
+
     return {
+      identity: identity,
+      isS3: item => !!item.provider && item.provider !== 'oss',
+      providerName: item => ({
+        oss: 'OSS', aws: 'AWS S3', minio: 'MinIO', rustfs: 'RustFS', s3: 'S3'
+      })[item.provider || 'oss'],
       get: function() {
         return get(AUTH_INFO);
       },
@@ -46,9 +58,9 @@ angular.module('web').factory('AuthInfo', [
     function setAlias(id, desc) {
       [AUTH_INFO, AUTH_KEEP, AUTH_HIS].forEach(function(key) {
         var value = get(key);
-        var entry = Array.isArray(value) ? value.find(item => item.id === id) : value;
+        var entry = Array.isArray(value) ? value.find(item => identity(item) === id) : value;
 
-        if (entry && entry.id === id) {
+        if (entry && identity(entry) === id) {
           entry.desc = desc.trim().slice(0, 30);
           save(key, value);
         }
@@ -59,7 +71,7 @@ angular.module('web').factory('AuthInfo', [
       var arr = get(AUTH_HIS, []);
 
       for (var i = 0; i < arr.length; i++) {
-        if (arr[i].id == obj.id) {
+        if (identity(arr[i]) === identity(obj)) {
           arr.splice(i, 1);
           i--;
         }
@@ -72,7 +84,7 @@ angular.module('web').factory('AuthInfo', [
       var arr = get(AUTH_HIS, []);
 
       for (var i = 0; i < arr.length; i++) {
-        if (arr[i].id == id) {
+        if (identity(arr[i]) === id) {
           arr.splice(i, 1);
           i--;
         }
